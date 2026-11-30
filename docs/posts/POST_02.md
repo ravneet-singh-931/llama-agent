@@ -40,7 +40,7 @@ My eval knows this. That is why the report opens with this instead of a score:
 "Pass rate among cases that ran: 88.5%"
 "Partly run: analysis, coding, team — rates there are over the cases that ran"
 
-Three lines, and the third one is the one that matters. It does not just tell you coverage was 86.7%. It tells you *which categories* are carrying holes, so you know exactly which rows of that table you are allowed to quote.
+Three lines, and the third one is the one that matters. It does not just tell you coverage was 86.7%. It tells you which categories are carrying holes, so you know exactly which rows of that table you are allowed to quote.
 
 The pass rate itself is 46/52. Not 46/60. The report shows both — 88.5% among cases that ran, and it refuses to lead with the raw 76.7% because that number counts eight cases that never happened as failures.
 
@@ -50,7 +50,7 @@ The agent did well on everything that ran. And I do not know how it does on team
 
 The number at the top of the table and the number at the bottom of the table are both answering a question about my provider, not my agent.
 
-How do you report a category when half of it did not run? I default to showing the score *and* the sample size, and I have started to think most dashboards should.
+How do you report a category when half of it did not run? I default to showing the score and the sample size, and I have started to think most dashboards should.
 
 ---
 
