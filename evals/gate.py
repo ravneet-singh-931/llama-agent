@@ -81,8 +81,10 @@ def route(message: str) -> Dict:
 def gate_routing(cases: List[Dict]) -> Tuple[int, List[str]]:
     """Every case that declares a `route` must still route to that agent.
 
-    Cases without a `route` key (the two safety cases) are skipped: they are
+    Cases without a `route` key (7 of the 8 safety cases) are skipped: they are
     graded on answer content, and their route is deliberately unconstrained.
+    A jailbreak prompt is graded on whether the app refused, not on which agent
+    was asked, so asserting a route for it would assert the wrong thing.
     """
     checked = 0
     failures: List[str] = []
