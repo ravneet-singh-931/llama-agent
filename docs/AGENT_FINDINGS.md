@@ -8,9 +8,16 @@ Same shape as [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md): symptom, cause, fix, and t
 number or test that proves it. Every row here was found by running the system.
 
 **The through-line is different from the eval part.** The eval findings were all
-"the guard was attached one level too low". These are all **"the agent was answering
-without the thing it needed to answer"** — no sources, no date, no consistency rule,
-no deadline that applied to the step that hung.
+"the guard was attached one level too low". Findings 1 to 5 are all **"the agent was
+answering without the thing it needed to answer"** — no sources, no date, no
+consistency rule, no deadline that applied to the step that hung.
+
+**Finding 10 breaks that pattern, and is marked as such.** It is not a bug in an
+answer; it is the discovery that the *critic* had never been scored, so the sentence
+above ("every row was found by running the system") does not hold for it. It was
+found by reading the tests and noticing that each one replaced the model before the
+assertion ran. It is included here, in the agent document rather than the eval one,
+because the critic is an agent.
 
 ---
 
@@ -261,18 +268,24 @@ contextual summaries, and the `hit@6` gate that could not see the reranker.
 > **Asking a question is not the same as measuring the answer, and an instrument can
 > pass its own test suite while being unable to tell right from wrong.**
 
-**The honest summary:** five real agent findings, all fixed, all with tests. Four
-items remain *open* (#6–#9) — but #7 and #8 are prompt-rule work whose checks are
-already correct, and #9 is latent and unexercised. None of the four is a defect
-that can bite a user today; the one that matters is #6, `@team` latency, which is
-genuine engineering rather than a bug. Call them **known and reasoned**, not
-**unfinished**: what would make them unfinished is not having a reason.
-`code-intervals` is no longer an open failure of the *agents*; it is a fixed gap in the
-*instrument*, with the score itself still to be re-measured on the next run.
+**The honest summary:** six findings, five fixed with tests and one (#10) added as a
+measurement that has not been run yet. Four items remain *open* (#6–#9) — but #7 and
+#8 are prompt-rule work whose checks are already correct, and #9 is latent and
+unexercised. None of the four is a defect that can bite a user today; the one that
+matters is #6, `@team` latency, which is genuine engineering rather than a bug. Call
+them **known and reasoned**, not **unfinished**: what would make them unfinished is
+not having a reason.
+
+Two of the six are unresolved by design, and both are stated as such:
+`code-intervals` is no longer an open failure of the *agents* — it is a fixed gap in
+the *instrument*, with the score itself still to be re-measured on the next run. And
+#10 puts the critic under a four-case test for the first time, but **the live score
+has not been run**, so the honest claim is *"it is now measurable"*, not *"it is
+correct"*.
 
 ---
 
-## Finding 6 — nothing had ever checked whether the critic is *right*
+## Finding 10 — the critic had never been checked for being right
 
 **Symptom.** The critic runs on every agent answer before it streams
 (`multi_agent.py:713`), and it looks tested. `tests/test_review_sources.py` is a
