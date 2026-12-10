@@ -57,10 +57,11 @@ and a replay needs no API key:
 **What was built.** Five specialists (research, coder, writer, planner, analyzer), a
 `@team` orchestrator that runs them as a DAG, a critic, and shared prompt rules.
 
-**What broke.** Six findings. Five are fixed, with tests; the sixth is a measurement
-that has been built but not yet run. None was a model quality problem; the first four
-were a missing input or a misplaced boundary, and the fifth was an instrument that
-could not see what it claimed to check.
+**What broke.** Six findings. Five were bugs, all fixed with tests. The sixth was the
+discovery that one of the five instruments had never been scored at all - it then
+scored 3 of 4, the failure was a real hole, and after the fix it scores 4 of 4. None
+was a model quality problem; the first four were a missing input or a misplaced
+boundary, and the last two are that same pattern in the graders.
 
 | # | The agent answered | Without |
 |---|---|---|
@@ -100,15 +101,37 @@ in the source (`total=2, supported=2, unsupported=[]`), but the answer says accu
 that. It is the concrete reason the LLM critic and the deterministic check are paired
 instead of ranked.
 
-**Offline** the test suite now checks the set's shape, the control invariant, that the
-contradiction case is grounding-clean, and that the critic receives the sources and the
-date — 6 passed, 1 skipped, no key, no network. **It cannot score accuracy and does not
-pretend to.** That needs `scripts/check_critic.py`: four real calls, `--json` writes the
-verdicts, and the skipped replay test takes over from there.
+**Offline** the test suite checks the set's shape, the control invariant, that the
+contradiction case is grounding-clean, that the critic receives the sources and the
+date, and that the fix fires only where it should. **It cannot score accuracy and does
+not pretend to.** That needs `scripts/check_critic.py`: four real calls, `--json` writes
+the verdicts, and the replay test pins the recorded score from there.
 
-**Nothing has been run against a real model.** The honest claim is *"the critic is now
-measurable"*, not *"the critic is correct"*. Four more known limits are listed in
-`AGENT_FINDINGS.md`.
+**Then it was run, twice.** Before the fix: **3 of 4**. The three that passed are the
+news - the control pair got opposite verdicts from one source, so the critic really
+reads it - and the failure was `no-sources`, where there was nothing to read at all.
+It answered **OK**, because its prompt says *"when sources are given, check facts
+against them"* and says nothing about when they are not. So *"I checked and it is
+fine"* and *"I had nothing to check against"* both came back empty, and empty is read
+as a pass.
+
+**That was live, not hypothetical.** `multi_agent.py:1751`, the non-streaming `@team`
+path, called `critique(task, final_result)` with **no sources at all**, while the
+streaming path at `:1908` passed them. The reviewer of a five-agent synthesis had never
+seen a single piece of the evidence. It is Finding 1 again, fixed in v3.4.2 for the
+single-agent paths and never applied here.
+
+The fix has two halves: give the team critic the evidence, and tell it when it cannot
+check. The second must not ship without the first, or every non-stream `@team` request
+ends in a refusal. After the fix: **4 of 4**, and the only verdict that moved was the
+one that was wrong.
+
+**What the 4 of 4 does not cover.** The new rule keys on a **numeric** claim, so an
+evidence-free false statement with no figures - *"Einstein invented the telephone"* -
+does not engage it, and the critic is still free to answer OK. That is verified by
+direct call and pinned by a test so it cannot be assumed away. **Four answers prove the
+case the rule was written for, not that the critic cannot be fooled**, and the docs say
+which is which.
 
 ---
 

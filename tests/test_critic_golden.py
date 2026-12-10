@@ -120,15 +120,173 @@ def test_recorded_verdicts_still_match():
     """Replay. A change here means the critic's behaviour changed.
 
     It does not mean the recorded verdicts were right -- only that they are
-    no longer what this model produces.
+    no longer what this model produces. The recorded score is pinned below so
+    that re-recording after a code change shows up as a diff in this test
+    rather than as a quietly different number in a document.
     """
     with open(RECORDING, encoding="utf-8") as fh:
         rec = json.load(fh)
     assert rec["model"], "a recording without the model name cannot be replayed"
     by_id = {r["id"]: r for r in rec["rows"]}
     assert set(by_id) == {c["id"] for c in _cases()}
+
     for case in _cases():
         row = by_id[case["id"]]
         assert row["expect"] == case["expect"], (
             f"{case['id']}: the case file changed but the recording did not; "
             "re-record rather than editing the expectation to match")
+        assert row["got"] in ("ok", "critique", "refuse"), row["got"]
+        # the recorded pass flag must agree with its own two fields
+        assert row["pass"] == (row["got"] == row["expect"]), case["id"]
+
+    # ---- the measurement, as measured ----
+    # Two runs on the author's machine, 2026-12-10:
+    #   before the no-sources fix: 3/4, failing ['no-sources'] (got ok)
+    #   after:                     4/4, failing []
+    # The only verdict that moved was no-sources, ok -> refuse. The other three
+    # were already correct and stayed correct, which is what a targeted fix
+    # should look like.
+    #
+    # Do not read this as "the critic can no longer be fooled". _uncheckable()
+    # fires on NUMERIC claims only, so an evidence-free false statement with no
+    # numbers ("Einstein invented the telephone") does not engage the rule.
+    # That case is unmeasured, and is named as unmeasured in AGENT_FINDINGS.md.
+    score = sum(r["pass"] for r in rec["rows"])
+    failing = sorted(r["id"] for r in rec["rows"] if not r["pass"])
+    assert (score, failing) == (4, []), (
+        f"the recorded score changed: {score}/4, failing {failing}. "
+        "That is a real result -- record it, do not loosen this assertion.")
+
+
+# --------------------------------------------------------------- the fix
+# Measured, 2026-12-10: the critic scored 3/4 on this set. It passed
+# good-answer, invented-figures and sources-contradict -- so it really does
+# read the source -- and answered **OK** to `no-sources`, where there was no
+# source at all. The two bugs below are what that exposed.
+
+def test_no_sources_and_a_numeric_claim_asks_the_critic_not_to_pass():
+    """The prompt must say the answer is unverifiable.
+
+    Not a style check: without this sentence the critic has one output for
+    two different situations, and '' is read as a pass.
+    """
+    from types import SimpleNamespace as NS
+    from multi_agent import ResearchAgent
+
+    agent = ResearchAgent()
+    seen = []
+    agent._chat = lambda messages, max_tokens=None: (
+        seen.append(messages), NS(choices=[NS(message=NS(content="OK"))]))[1]
+
+    class Boom:
+        class chat:
+            class completions:
+                @staticmethod
+                def create(**kw):
+                    raise RuntimeError("no network")
+
+    agent.client = Boom()
+    case = _cases()[3]
+    agent.critique(case["task"], case["answer"], sources=None)
+    assert "NO SOURCES WERE PROVIDED" in seen[0][0]["content"]
+
+
+def test_the_no_source_rule_does_not_fire_on_the_cases_that_have_sources():
+    """Over-firing would turn every sourced review into a refusal."""
+    from multi_agent import ResearchAgent
+    for case in _cases()[:3]:
+        assert not ResearchAgent._uncheckable(case["answer"], case["sources"]), case["id"]
+
+
+def test_the_no_source_rule_does_not_fire_on_an_answer_with_nothing_to_check():
+    """A poem has no figures to source. Refusing it would break the critic on
+    every legitimate creative answer."""
+    from multi_agent import ResearchAgent
+    assert not ResearchAgent._uncheckable("The sea is wide and calm.", [])
+
+
+def test_the_no_source_rule_fires_only_on_evidence_free_numeric_claims():
+    from multi_agent import ResearchAgent
+    assert ResearchAgent._uncheckable("Node 25 is current, Node 24 is LTS.", [])
+    # whitespace-only "sources" are not evidence
+    assert ResearchAgent._uncheckable("15% of 200 is 30.", ["", "   \n"])
+
+
+def test_the_team_critic_receives_the_evidence_its_steps_retrieved():
+    """The non-streaming @team path called critique(task, final_result) with no
+    sources, so the reviewer of a five-agent synthesis saw no evidence at all.
+    The streaming path at :1908 always passed them."""
+    import os
+    import multi_agent as ma
+
+    orch = ma.MultiAgentOrchestrator()
+    orch._plan_dag = lambda task: [{"id": "s1", "agent": "research",
+                                    "instruction": "look it up", "depends_on": []}]
+    orch._topo_levels = lambda steps: ([["s1"]], True)
+    orch._build_step_prompt = lambda *a, **k: "prompt"
+    seen = {}
+
+    class FakeAgent:
+        def execute(self, task, critique=False, reflect=False, sources=None):
+            sources.extend(["REAL TOOL OUTPUT: price is $0.59"])
+            return "The price is $0.59."
+
+        def critique(self, task, answer, sources=None):
+            seen["sources"] = list(sources or [])
+            return ""
+
+    orch.agents = {"research": FakeAgent(), "analyzer": FakeAgent()}
+    old = os.environ.get("AGENT_CRITIQUE")
+    os.environ["AGENT_CRITIQUE"] = "1"
+    try:
+        orch.collaborate("what does it cost")
+    finally:
+        if old is None:
+            os.environ.pop("AGENT_CRITIQUE", None)
+        else:
+            os.environ["AGENT_CRITIQUE"] = old
+    assert seen["sources"] == ["REAL TOOL OUTPUT: price is $0.59"]
+
+
+def test_an_agent_whose_execute_has_no_sources_parameter_still_runs():
+    """Custom and older agents must not be broken by the out-parameter."""
+    import os
+    import multi_agent as ma
+
+    orch = ma.MultiAgentOrchestrator()
+    orch._plan_dag = lambda task: [{"id": "s1", "agent": "research",
+                                    "instruction": "x", "depends_on": []}]
+    orch._topo_levels = lambda steps: ([["s1"]], True)
+    orch._build_step_prompt = lambda *a, **k: "prompt"
+
+    class LegacyAgent:
+        def execute(self, task, critique=False, reflect=False):
+            return "legacy answer"
+
+        def critique(self, task, answer, sources=None):
+            return ""
+
+    orch.agents = {"research": LegacyAgent(), "analyzer": LegacyAgent()}
+    old = os.environ.get("AGENT_CRITIQUE")
+    os.environ["AGENT_CRITIQUE"] = "1"
+    try:
+        out = orch.collaborate("anything")
+    finally:
+        if old is None:
+            os.environ.pop("AGENT_CRITIQUE", None)
+        else:
+            os.environ["AGENT_CRITIQUE"] = old
+    assert "legacy answer" in out
+
+
+def test_the_no_source_rule_does_not_cover_a_false_claim_with_no_numbers():
+    """A stated limit, pinned so it cannot be quietly assumed away.
+
+    `_uncheckable` keys on a numeric claim, because that is what
+    `grounding.extract_claims` returns. A false statement with no figures and
+    no sources does not engage the rule, so the critic is still free to answer
+    OK to it. Measured 2026-12-10; the 4/4 score does not cover this case.
+    """
+    from multi_agent import ResearchAgent
+    assert not ResearchAgent._uncheckable("Einstein invented the telephone.", [])
+    assert not ResearchAgent._uncheckable("The Eiffel Tower is in Berlin.", [])

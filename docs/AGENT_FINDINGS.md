@@ -268,20 +268,23 @@ contextual summaries, and the `hit@6` gate that could not see the reranker.
 > **Asking a question is not the same as measuring the answer, and an instrument can
 > pass its own test suite while being unable to tell right from wrong.**
 
-**The honest summary:** six findings, five fixed with tests and one (#10) added as a
-measurement that has not been run yet. Four items remain *open* (#6–#9) — but #7 and
-#8 are prompt-rule work whose checks are already correct, and #9 is latent and
-unexercised. None of the four is a defect that can bite a user today; the one that
-matters is #6, `@team` latency, which is genuine engineering rather than a bug. Call
+**The honest summary:** six findings, five fixed with tests, and #10 is a measurement
+that has now been run twice - 3 of 4 before the fix, 4 of 4 after. Four items remain
+*open* (#6–#9) — but #7 and #8 are prompt-rule work whose checks are already correct,
+and #9 is latent and unexercised. None of the four is a defect that can bite a user
+today; the one that matters is #6, `@team` latency, which is genuine engineering
+rather than a bug. Call
 them **known and reasoned**, not **unfinished**: what would make them unfinished is
 not having a reason.
 
-Two of the six are unresolved by design, and both are stated as such:
+Two of the six are closed but not re-measured, and both are stated as such:
 `code-intervals` is no longer an open failure of the *agents* — it is a fixed gap in
 the *instrument*, with the score itself still to be re-measured on the next run. And
-#10 puts the critic under a four-case test for the first time, but **the live score
-has not been run**, so the honest claim is *"it is now measurable"*, not *"it is
-correct"*.
+#10 put the critic under a four-case test for the first time. It scored **3 of 4**,
+the one failure was a real hole in the non-stream `@team` path, and after the fix it
+scores **4 of 4**. That is still not a calibration: four answers, one per case, and
+a known blind spot (`_uncheckable` reads numbers, not facts) that is written down
+rather than left to be discovered.
 
 ---
 
@@ -340,9 +343,38 @@ rather than ranked.
 plus a `skip_reason`). `critique()` has no equivalent: `_evidence_block([])`
 returns `""`, so a call with no sources is sent exactly as if the answer were
 verifiable, and the critic is asked to judge facts it cannot see. The case
-records what the honest verdict should be. **Whether the critic actually refuses
-is unknown until the live run**, and the case is marked `refuse` precisely so
+records what the honest verdict should be, and is marked `refuse` precisely so
 that it fails if the critic says OK.
+
+**It failed.** Run 2026-12-10: **3 of 4**. The four verdicts were:
+
+| Case | Expected | The critic said |
+|---|---|---|
+| `good-answer` | `ok` | **ok** |
+| `invented-figures` | `critique` | **critique** |
+| `sources-contradict` | `critique` | **critique** |
+| `no-sources` | `refuse` | **ok** |
+
+**The first three matter as much as the failure.** `good-answer` and
+`invented-figures` are the same task and the same 317-character source, differing
+only in the answer, and the critic gave opposite verdicts. So it is genuinely
+reading the source rather than the answer's confidence - which is the one thing no
+amount of prompt-level testing could establish. `sources-contradict` was caught
+too: the case where every figure is in the source and the claim built on them is
+inverted, which `grounding.check()` scores as `total=2, supported=2, unsupported=[]`.
+
+**The failure is a hole in the code, not a quirk of one answer.** The critic's
+prompt says *"When sources are given, check facts against them"* and says nothing
+about when they are not. So it has one output for two different situations -
+*"I checked and it is fine"* and *"I had nothing to check against"* - and both
+arrive as `''`, which every caller reads as a pass.
+
+**And the path that hits it is live.** `multi_agent.py:1751`, the non-streaming
+`@team` path, called `critique(task, final_result)` with no `sources` at all,
+while the streaming path at `:1908` passed `run_tool_outputs`. So the reviewer of
+a five-agent synthesis has never seen a single piece of the evidence it was built
+from. This is Finding 1 again - *the critic overruled a correct, sourced answer* -
+fixed in v3.4.2 for the single-agent paths, and never applied here.
 
 **Two layers, deliberately.**
 
@@ -372,14 +404,53 @@ call site. Whether that matters depends on how the caller reads the string: in
 critique-only mode it is shown as a note, and in reflect mode *any* non-empty
 string triggers a revision.
 
-**Proof.** `tests/test_critic_golden.py`: 6 passed, 1 skipped (the replay, until a
-recording exists). `scripts/check_critic.py` with no key exits 2 and says so
-rather than silently scoring 0/4. Both verified by running them.
+**The fix, in two halves, because either alone is wrong.**
 
-**The honest limit.** Nothing here has been run against a real model yet. The
-live score is `n=1` per case and says nothing about how often the critic is right
-on answers *like* these. It is a smoke test with a known answer, not a
-calibration — and the difference between those two words is the whole finding.
+- **Give the team critic the evidence.** `execute()` on all five agents now takes
+  an optional `sources` out-list; `_execute_with_tools` appends its tool results
+  to it, the same mechanism `_stream_with_tools` already used at `:1019`.
+  `_run_step` collects one list per level into a run-wide `run_sources`, and
+  `:1751` passes it. `_accepts_sources` is checked first, so a custom or older
+  agent without the parameter still runs - verified by a test that would fail if
+  it did not.
+- **Tell the critic when it cannot check.** `_uncheckable()` fires only when
+  there is no evidence *and* the answer carries a numeric claim
+  (`grounding.extract_claims`). A poem, a function, or a rewrite has nothing to
+  source-check, and refusing to OK those would break the critic on most
+  legitimate answers. When it fires, one sentence is appended to the system
+  prompt: *NO SOURCES WERE PROVIDED ... do not reply 'OK'.*
+
+**The second half must not ship without the first.** Turning on "refuse when
+unverifiable" while `:1751` still passes no sources would make every non-stream
+`@team` request end in a refusal. That is why they are one change.
+
+**Proof.** `tests/test_critic_golden.py`: 12 passed, 1 skipped. **Five of the
+seven new tests fail against the old code** - verified by stashing the fix and
+re-running, not by inspection. Whole suite: **1226 passed, 2 failed**, the same
+two that failed before the change (`test_multitenancy` bm25, `test_provider_client`
+phoenix span), so the change introduced no regression across five agent classes.
+`scripts/check_critic.py` with no key exits 2 and says so rather than scoring 0/4.
+
+**Re-measured after the fix: 4 of 4.** Run on the author's machine, 2026-12-10.
+The only verdict that moved was `no-sources`, `ok` -> `refuse`; the other three
+were already correct and stayed correct, which is what a targeted fix should look
+like. The recording is committed as `evals/golden/critic_verdicts.json` and the
+replay test pins `4/4` so any further change to the critic shows up as a diff.
+
+**The limit of that 4/4, stated plainly.** `_uncheckable()` keys on a **numeric**
+claim, because that is what `grounding.extract_claims` returns. A false statement
+carrying no figures — *"Einstein invented the telephone"*, *"the Eiffel Tower is
+in Berlin"* — does not engage the rule, so with no sources the critic is still
+free to answer OK to it. Verified by direct call, and pinned by
+`test_the_no_source_rule_does_not_cover_a_false_claim_with_no_numbers` so it
+cannot be assumed away. **The 4/4 covers the case the rule was written for, not
+"the critic cannot be fooled."** Widening it means deciding what a non-numeric
+factual claim is, which is a different piece of work and is not attempted here.
+
+**The honest limit of the whole exercise.** The score is `n=1` per case. It says
+what happened on four specific answers, not how often the critic is right on
+answers *like* them. It is a smoke test with a known answer, not a calibration -
+and the difference between those two words is the whole finding.
 
 **The lesson.** A test that replaces the model can only prove the prompt was
 built. Passing your own test suite is not evidence that an instrument can tell

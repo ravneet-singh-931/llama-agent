@@ -271,6 +271,43 @@ the proof", and every fix has a test that fails if the bug comes back.
 
 ---
 
+
+### D6 — The critic scored 3 of 4, and the failure was a live hole
+- **The numbers:** four answers whose correctness is known
+  (`evals/golden/critic_cases.jsonl`), run through the real critic on
+  2026-12-10.
+
+  ```
+  BEFORE the fix   good-answer ok | invented-figures critique | sources-contradict critique | no-sources OK   -> 3/4
+  AFTER  the fix   good-answer ok | invented-figures critique | sources-contradict critique | no-sources refuse -> 4/4
+  ```
+
+- **Why the three passes matter as much as the failure.** `good-answer` and
+  `invented-figures` share one task and one 317-character source and differ only
+  in the answer; the critic gave opposite verdicts, so it reads the source rather
+  than the answer's confidence. `sources-contradict` is the case grounding scores
+  `total=2, supported=2, unsupported=[]` - every figure present, the claim
+  inverted - and the critic caught it. That is the whole argument for pairing an
+  LLM critic with a deterministic check instead of ranking them.
+- **The failure, and why it was real.** `multi_agent.py:1751`, the non-streaming
+  `@team` path, called `critique(task, final_result)` with **no sources at all**,
+  while the streaming path at `:1908` passed them. The critic's prompt says
+  *"when sources are given, check facts against them"* and says nothing about
+  when they are not, so *"I checked and it is fine"* and *"I had nothing to check
+  against"* both returned `''` - and `''` is read as a pass.
+- **Status:** `READY` for the 3-of-4 and 4-of-4 runs. The critic and the runs are
+  named and recorded (`evals/golden/critic_verdicts.json`), and the replay test
+  pins 4/4.
+- **DO NOT QUOTE:** *"the critic cannot be fooled."* `_uncheckable()` keys on a
+  **numeric** claim, so an evidence-free false statement with no figures
+  (*"Einstein invented the telephone"*) does not engage the rule. Verified by
+  direct call and pinned by
+  `test_the_no_source_rule_does_not_cover_a_false_claim_with_no_numbers`.
+- **Proof:** `docs/AGENT_FINDINGS.md` Finding 10; `tests/test_critic_golden.py`
+  (13 passed, 1 skipped); `scripts/check_critic.py`.
+
+---
+
 # Measured behaviour — the coverage rule, executed not read
 
 `summarize()` was run against synthetic night shapes built from
@@ -383,4 +420,5 @@ believe it"* — which needs no new data and is the better story.
 | 7 | The gate has no idea what "acceptable" means | C1 | ✅ |
 | 8 | 89 minutes, 17.3 seconds of work | D5 | ✅ |
 | 9 | A regex failed three runs three ways | B3 | ✅ |
+| 10 | My critic passed an answer it had no evidence to check | D6 | ✅ 3/4 then 4/4 |
 | — | The improvement | held | ❌ needs 5–6 clean nights |
