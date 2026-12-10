@@ -57,8 +57,10 @@ and a replay needs no API key:
 **What was built.** Five specialists (research, coder, writer, planner, analyzer), a
 `@team` orchestrator that runs them as a DAG, a critic, and shared prompt rules.
 
-**What broke.** Four findings, all fixed, all with tests. None was a model quality
-problem; every one was a missing input or a misplaced boundary.
+**What broke.** Six findings. Five are fixed, with tests; the sixth is a measurement
+that has been built but not yet run. None was a model quality problem; the first four
+were a missing input or a misplaced boundary, and the fifth was an instrument that
+could not see what it claimed to check.
 
 | # | The agent answered | Without |
 |---|---|---|
@@ -71,9 +73,42 @@ problem; every one was a missing input or a misplaced boundary.
 8 tests fail against the old code**. Fix 4: three hanging steps now return in **1.0 s**,
 not 3 s.
 
-**Open, and stated as open.** `code-intervals` scored **1.25** on *"write a Python
-function that merges overlapping intervals"* — CI run **43279398224**, 2026-11-12T18:23Z. Untriaged. Four more known
-limits are listed in the document.
+**Finding 5 — the checker parsed the examples instead of running them.**
+`code-intervals` scored **1.25** on *"write a Python function that merges overlapping
+intervals, with three doctest examples"* — CI run **43279398224**, 2026-11-12T18:23Z.
+The check called `ast.parse`: it proved the answer was well-formed, not that it worked.
+Measured directly: `merge()` returning its input unchanged, wrong on all three of its
+own doctests, passed `{'pass': True}`. Fixed by running the doctests in a subprocess
+with a 5 s timeout. **The 1.25 itself has not been re-scored** — fixing an instrument
+does not re-grade a past run, and the document says so.
+
+**Finding 10 — the critic had never been scored at all.** Every test of the critic
+replaced the model before the assertion ran (`_fake_chat(captured, "OK")`, then assert
+that a stub told to say OK says OK). So the suite proved the sources and date reached
+the *prompt* and never that the critic used them. There was no golden set and no
+labelled sample.
+
+`evals/golden/critic_cases.jsonl` is four answers whose correctness is already known,
+and the first two are a **control**: same task, same 317-character source, same source
+length — only the answer changes. One is supported by the source; the other grafts
+three plausible numbers onto it that appear nowhere. Pass both and the critic is not
+reading the source.
+
+The third case is the one that cannot be won by string matching. Its figures all appear
+in the source (`total=2, supported=2, unsupported=[]`), but the answer says accuracy
+*rose* 62% to 76% when the source records it *falling* 76% to 62%. Only a reader catches
+that. It is the concrete reason the LLM critic and the deterministic check are paired
+instead of ranked.
+
+**Offline** the test suite now checks the set's shape, the control invariant, that the
+contradiction case is grounding-clean, and that the critic receives the sources and the
+date — 6 passed, 1 skipped, no key, no network. **It cannot score accuracy and does not
+pretend to.** That needs `scripts/check_critic.py`: four real calls, `--json` writes the
+verdicts, and the skipped replay test takes over from there.
+
+**Nothing has been run against a real model.** The honest claim is *"the critic is now
+measurable"*, not *"the critic is correct"*. Four more known limits are listed in
+`AGENT_FINDINGS.md`.
 
 ---
 

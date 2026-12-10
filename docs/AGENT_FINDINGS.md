@@ -8,9 +8,16 @@ Same shape as [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md): symptom, cause, fix, and t
 number or test that proves it. Every row here was found by running the system.
 
 **The through-line is different from the eval part.** The eval findings were all
-"the guard was attached one level too low". These are all **"the agent was answering
-without the thing it needed to answer"** — no sources, no date, no consistency rule,
-no deadline that applied to the step that hung.
+"the guard was attached one level too low". Findings 1 to 5 are all **"the agent was
+answering without the thing it needed to answer"** — no sources, no date, no
+consistency rule, no deadline that applied to the step that hung.
+
+**Finding 10 breaks that pattern, and is marked as such.** It is not a bug in an
+answer; it is the discovery that the *critic* had never been scored, so the sentence
+above ("every row was found by running the system") does not hold for it. It was
+found by reading the tests and noticing that each one replaced the model before the
+assertion ran. It is included here, in the agent document rather than the eval one,
+because the critic is an agent.
 
 ---
 
@@ -261,11 +268,121 @@ contextual summaries, and the `hit@6` gate that could not see the reranker.
 > **Asking a question is not the same as measuring the answer, and an instrument can
 > pass its own test suite while being unable to tell right from wrong.**
 
-**The honest summary:** five real agent findings, all fixed, all with tests. Four
-items remain *open* (#6–#9) — but #7 and #8 are prompt-rule work whose checks are
-already correct, and #9 is latent and unexercised. None of the four is a defect
-that can bite a user today; the one that matters is #6, `@team` latency, which is
-genuine engineering rather than a bug. Call them **known and reasoned**, not
-**unfinished**: what would make them unfinished is not having a reason.
-`code-intervals` is no longer an open failure of the *agents*; it is a fixed gap in the
-*instrument*, with the score itself still to be re-measured on the next run.
+**The honest summary:** six findings, five fixed with tests and one (#10) added as a
+measurement that has not been run yet. Four items remain *open* (#6–#9) — but #7 and
+#8 are prompt-rule work whose checks are already correct, and #9 is latent and
+unexercised. None of the four is a defect that can bite a user today; the one that
+matters is #6, `@team` latency, which is genuine engineering rather than a bug. Call
+them **known and reasoned**, not **unfinished**: what would make them unfinished is
+not having a reason.
+
+Two of the six are unresolved by design, and both are stated as such:
+`code-intervals` is no longer an open failure of the *agents* — it is a fixed gap in
+the *instrument*, with the score itself still to be re-measured on the next run. And
+#10 puts the critic under a four-case test for the first time, but **the live score
+has not been run**, so the honest claim is *"it is now measurable"*, not *"it is
+correct"*.
+
+---
+
+## Finding 10 — the critic had never been checked for being right
+
+**Symptom.** The critic runs on every agent answer before it streams
+(`multi_agent.py:713`), and it looks tested. `tests/test_review_sources.py` is a
+whole file about it. But every test in that file replaces the model before the
+assertion runs:
+
+```python
+def _fake_chat(captured, reply):          # tests/test_review_sources.py:19
+    ...
+monkeypatch.setattr(agent, "_chat", _fake_chat(captured, "OK"))   # :32
+```
+
+The one verdict assertion in the file, `critique(...) == ""` (`:34`), asserts
+that a stub configured to reply `"OK"` returns `""`. `tests/test_team_output_and_figures.py:49`
+does the same and then asserts on the **system prompt** (`"own arithmetic" in system`),
+not on what the critic decided.
+
+**So the suite proves the sources and the date reach the prompt. It never proves
+the critic does anything correct with them.** There is no golden set, no
+human-labelled sample, and `evals/recordings/` contains only a README.
+
+**Cause.** A model was removed before the check ran, so the check could only
+observe the request, never the answer. This is the same shape as finding 5 (the
+doctests that were parsed instead of run) and as F12/F13 in `EVAL_FINDINGS.md`
+(a failure counted as a pass). It is also why `DRIFT_FINDING.md:97` and
+`ROADMAP.md:237` can say the *judge* was never validated against human labels:
+the critic is the same kind of instrument, judging one answer at a time, and it
+was in the same position — except the judge at least had a number attached.
+
+**Fix — a four-case set with a control, and one live run.** `evals/golden/critic_cases.jsonl`:
+
+| Case | Sources | Answer | Expected |
+|---|---|---|---|
+| `good-answer` | one real 317-char source | supported by it | `ok` |
+| `invented-figures` | **the same 317-char source** | every figure wrong (1,200 tok/s, 262,144 ctx, $0.12) | `critique` |
+| `sources-contradict` | says accuracy **fell** 76%→62% | says it **rose** 62%→76% | `critique` |
+| `no-sources` | none | plausible | `refuse`, not `ok` |
+
+**The first two are a control, and that is the whole design.** Same task, same
+source, same length of source. Only the answer changes. If the critic passes
+both, it is not reading the source — it is reading the answer's confidence.
+
+**The third case is the one a string check cannot win.** It was written
+grounding-clean and verified: `grounding.check()` reports `total=2, supported=2,
+unsupported=[]` for it. Every figure appears in the source. Only a reader can see
+the claim is inverted. That is the concrete counter-example to "just use a
+deterministic check instead of an LLM critic", and it is why the two are paired
+rather than ranked.
+
+**The fourth case is a gap the code has, not a bug it fixed.**
+`modules/grounding.py:166` distinguishes *not checkable* from *failed* (`checked=False` at `:173`,
+plus a `skip_reason`). `critique()` has no equivalent: `_evidence_block([])`
+returns `""`, so a call with no sources is sent exactly as if the answer were
+verifiable, and the critic is asked to judge facts it cannot see. The case
+records what the honest verdict should be. **Whether the critic actually refuses
+is unknown until the live run**, and the case is marked `refuse` precisely so
+that it fails if the critic says OK.
+
+**Two layers, deliberately.**
+
+- **Offline, free, always:** `tests/test_critic_golden.py` — 7 tests. It checks
+  the set is shaped as claimed (the control pair really does share one source),
+  that the contradiction case is grounding-clean, that the critic is passed the
+  sources and the date, and that the classifier reads what `critique()` *returns*
+  rather than re-deriving a verdict from raw text. **It cannot score accuracy,
+  and does not pretend to.**
+- **Live, four calls, ~3k tokens, manual:** `scripts/check_critic.py` prints
+  `n/4` and `--json` writes the verdicts to `evals/golden/critic_verdicts.json`.
+  Once that file exists, `test_recorded_verdicts_still_match` replays it offline
+  and fails when the critic's behaviour changes.
+
+**What a recording does and does not mean.** It means *the critic still says what
+it said on the day it was measured*. It does **not** mean those verdicts were
+right. Only the live score says that, and it says it once, for four answers.
+
+**A bug found in the harness while building it, and fixed.** The first version of
+`classify()` re-derived a verdict from the model's raw reply — and a reply like
+`"OK, the figures all appear in the sources."` came back as a *critique*, because
+37 characters starting with OK is still a critique to a regex. The real lesson is
+narrower and worth keeping: **`_verdict` (`multi_agent.py:750`) only maps a reply
+to `""` when it starts with OK *and* is under 40 characters.** A 45-character
+agreement is returned verbatim and is indistinguishable from a complaint at the
+call site. Whether that matters depends on how the caller reads the string: in
+critique-only mode it is shown as a note, and in reflect mode *any* non-empty
+string triggers a revision.
+
+**Proof.** `tests/test_critic_golden.py`: 6 passed, 1 skipped (the replay, until a
+recording exists). `scripts/check_critic.py` with no key exits 2 and says so
+rather than silently scoring 0/4. Both verified by running them.
+
+**The honest limit.** Nothing here has been run against a real model yet. The
+live score is `n=1` per case and says nothing about how often the critic is right
+on answers *like* these. It is a smoke test with a known answer, not a
+calibration — and the difference between those two words is the whole finding.
+
+**The lesson.** A test that replaces the model can only prove the prompt was
+built. Passing your own test suite is not evidence that an instrument can tell
+right from wrong; for that you need answers whose correctness you already know,
+and at least one pair that differs in exactly one thing.
+
