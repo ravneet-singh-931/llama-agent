@@ -140,14 +140,20 @@ def test_recorded_verdicts_still_match():
         assert row["pass"] == (row["got"] == row["expect"]), case["id"]
 
     # ---- the measurement, as measured ----
-    # Run 2026-12-10 on the author's machine, BEFORE the no-sources fix.
-    # 3/4: good-answer ok, invented-figures critique, sources-contradict
-    # critique, no-sources -> ok (wrong; there was nothing to check).
-    # If you re-record after the fix and it is now 4/4, update this line and
-    # say so in the doc. Do not delete it.
+    # Two runs on the author's machine, 2026-12-10:
+    #   before the no-sources fix: 3/4, failing ['no-sources'] (got ok)
+    #   after:                     4/4, failing []
+    # The only verdict that moved was no-sources, ok -> refuse. The other three
+    # were already correct and stayed correct, which is what a targeted fix
+    # should look like.
+    #
+    # Do not read this as "the critic can no longer be fooled". _uncheckable()
+    # fires on NUMERIC claims only, so an evidence-free false statement with no
+    # numbers ("Einstein invented the telephone") does not engage the rule.
+    # That case is unmeasured, and is named as unmeasured in AGENT_FINDINGS.md.
     score = sum(r["pass"] for r in rec["rows"])
     failing = sorted(r["id"] for r in rec["rows"] if not r["pass"])
-    assert (score, failing) == (3, ["no-sources"]), (
+    assert (score, failing) == (4, []), (
         f"the recorded score changed: {score}/4, failing {failing}. "
         "That is a real result -- record it, do not loosen this assertion.")
 
@@ -271,3 +277,16 @@ def test_an_agent_whose_execute_has_no_sources_parameter_still_runs():
         else:
             os.environ["AGENT_CRITIQUE"] = old
     assert "legacy answer" in out
+
+
+def test_the_no_source_rule_does_not_cover_a_false_claim_with_no_numbers():
+    """A stated limit, pinned so it cannot be quietly assumed away.
+
+    `_uncheckable` keys on a numeric claim, because that is what
+    `grounding.extract_claims` returns. A false statement with no figures and
+    no sources does not engage the rule, so the critic is still free to answer
+    OK to it. Measured 2026-12-10; the 4/4 score does not cover this case.
+    """
+    from multi_agent import ResearchAgent
+    assert not ResearchAgent._uncheckable("Einstein invented the telephone.", [])
+    assert not ResearchAgent._uncheckable("The Eiffel Tower is in Berlin.", [])

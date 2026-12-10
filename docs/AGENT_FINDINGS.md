@@ -269,7 +269,7 @@ contextual summaries, and the `hit@6` gate that could not see the reranker.
 > pass its own test suite while being unable to tell right from wrong.**
 
 **The honest summary:** six findings, five fixed with tests, and #10 is a measurement
-that has now been run - it scored 3 of 4 and the failure is fixed. Four items remain
+that has now been run twice - 3 of 4 before the fix, 4 of 4 after. Four items remain
 *open* (#6–#9) — but #7 and #8 are prompt-rule work whose checks are already correct,
 and #9 is latent and unexercised. None of the four is a defect that can bite a user
 today; the one that matters is #6, `@team` latency, which is genuine engineering
@@ -281,9 +281,10 @@ Two of the six are closed but not re-measured, and both are stated as such:
 `code-intervals` is no longer an open failure of the *agents* — it is a fixed gap in
 the *instrument*, with the score itself still to be re-measured on the next run. And
 #10 put the critic under a four-case test for the first time. It scored **3 of 4**,
-the one failure was a real hole in the non-stream `@team` path, and that hole is now
-fixed and pinned by tests. **The fix has not been re-measured live**, so the honest
-claim is *"the failure is understood and closed"*, not *"the critic is calibrated"*.
+the one failure was a real hole in the non-stream `@team` path, and after the fix it
+scores **4 of 4**. That is still not a calibration: four answers, one per case, and
+a known blind spot (`_uncheckable` reads numbers, not facts) that is written down
+rather than left to be discovered.
 
 ---
 
@@ -430,13 +431,26 @@ two that failed before the change (`test_multitenancy` bm25, `test_provider_clie
 phoenix span), so the change introduced no regression across five agent classes.
 `scripts/check_critic.py` with no key exits 2 and says so rather than scoring 0/4.
 
-**The honest limit.** The score is `n=1` per case. It says what happened on four
-specific answers, not how often the critic is right on answers *like* them. It is
-a smoke test with a known answer, not a calibration - and the difference between
-those two words is the whole finding. **The fix has not been re-measured**: the
-critic should now say *"I can't check this"* on `no-sources`, but that requires a
-live run, and asserting it without one would be the same mistake this finding is
-about.
+**Re-measured after the fix: 4 of 4.** Run on the author's machine, 2026-12-10.
+The only verdict that moved was `no-sources`, `ok` -> `refuse`; the other three
+were already correct and stayed correct, which is what a targeted fix should look
+like. The recording is committed as `evals/golden/critic_verdicts.json` and the
+replay test pins `4/4` so any further change to the critic shows up as a diff.
+
+**The limit of that 4/4, stated plainly.** `_uncheckable()` keys on a **numeric**
+claim, because that is what `grounding.extract_claims` returns. A false statement
+carrying no figures — *"Einstein invented the telephone"*, *"the Eiffel Tower is
+in Berlin"* — does not engage the rule, so with no sources the critic is still
+free to answer OK to it. Verified by direct call, and pinned by
+`test_the_no_source_rule_does_not_cover_a_false_claim_with_no_numbers` so it
+cannot be assumed away. **The 4/4 covers the case the rule was written for, not
+"the critic cannot be fooled."** Widening it means deciding what a non-numeric
+factual claim is, which is a different piece of work and is not attempted here.
+
+**The honest limit of the whole exercise.** The score is `n=1` per case. It says
+what happened on four specific answers, not how often the critic is right on
+answers *like* them. It is a smoke test with a known answer, not a calibration -
+and the difference between those two words is the whole finding.
 
 **The lesson.** A test that replaces the model can only prove the prompt was
 built. Passing your own test suite is not evidence that an instrument can tell
