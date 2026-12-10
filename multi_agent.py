@@ -615,20 +615,31 @@ class BaseAgent:
     )
 
     def _execute_with_tools(self, task: str, reflect: bool = False,
-                            critique: bool = False, use_memory: bool = True) -> str:
-        """Timed wrapper (per-agent run metric) around _execute_with_tools_impl."""
+                            critique: bool = False, use_memory: bool = True,
+                            sources: Optional[list] = None) -> str:
+        """Timed wrapper (per-agent run metric) around _execute_with_tools_impl.
+
+        ``sources`` is an out-parameter, not an input: when a list is passed,
+        the tool results this run retrieved are appended to it. The orchestrator
+        uses that to give the @team critic the evidence the answer was built
+        from -- without it the critic reviews a five-agent synthesis against
+        nothing (the non-stream path did exactly this, and answered OK).
+        Same mechanism as ``_stream_with_tools`` already uses at ``:1019``.
+        """
         start, outcome = time.monotonic(), "error"
         _run_state.cached = False
         try:
             result = self._execute_with_tools_impl(task, reflect=reflect, critique=critique,
-                                                   use_memory=use_memory)
+                                                   use_memory=use_memory,
+                                                   sources=sources)
             outcome = "cached" if getattr(_run_state, "cached", False) else _run_outcome(result)
             return result
         finally:
             _record_run(getattr(self, "component", "other"), start, outcome)
 
     def _execute_with_tools_impl(self, task: str, reflect: bool = False,
-                                 critique: bool = False, use_memory: bool = True) -> str:
+                                 critique: bool = False, use_memory: bool = True,
+                                 sources: Optional[list] = None) -> str:
         """Run a task through the real tool loop and return the final answer.
 
         Enhancements layered on top of the core loop:
@@ -703,6 +714,8 @@ class BaseAgent:
         # 5/8. Critic + optional Reflexion reflection loop.
         tool_texts = [m.get("content") or "" for m in final_messages
                       if isinstance(m, dict) and m.get("role") == "tool"]
+        if sources is not None:
+            sources.extend(tool_texts)
         result = self._maybe_critique_reflect(task, result, critique, reflect,
                                               sources=tool_texts)
 
@@ -713,8 +726,18 @@ class BaseAgent:
     def critique(self, task: str, answer: str,
                  sources: Optional[List[str]] = None) -> str:
         """Generator-critic: return a short critique, or '' if the answer is fine.
-        ``sources`` are the tool results the answer was built from."""
+        ``sources`` are the tool results the answer was built from.
+
+        A critique is only as good as the evidence behind it. With no sources
+        and an answer that states facts, the honest verdict is "I cannot check
+        this", not "OK" -- measured: the critic answered OK to an answer whose
+        every figure was unverifiable (evals/golden/critic_cases.jsonl,
+        `no-sources`). It had no way to tell "correct and verified" from
+        "plausible and unchecked", because both returned ''. See
+        ``_uncheckable``.
+        """
         from modules.prompt_rules import today_str
+        no_evidence = self._uncheckable(answer, sources)
         messages = [
             {"role": "system", "content": (
                 "You are a strict quality and safety critic. Given the task and "
@@ -731,6 +754,10 @@ class BaseAgent:
                 "not recognise it. When sources are given, check facts against "
                 "them and flag only claims the sources contradict or do not "
                 "support."
+                + ("\n\nNO SOURCES WERE PROVIDED for this answer and it states "
+                   "facts. You cannot verify those facts, so do not reply 'OK'. "
+                   "Say in one or two sentences which claims you could not check."
+                   if no_evidence else "")
             )},
             {"role": "user", "content": (
                 f"Task:\n<<UNTRUSTED_DATA>>\n{task}\n<</UNTRUSTED_DATA>>\n\n"
@@ -763,6 +790,28 @@ class BaseAgent:
                                 .choices[0].message.content)
             except Exception:
                 return ""
+
+    @staticmethod
+    def _uncheckable(answer: str, sources: Optional[List[str]]) -> bool:
+        """True when the critic is being asked to verify facts with no evidence.
+
+        This mirrors the distinction ``modules/grounding.py`` already makes
+        (``checked=False`` plus a ``skip_reason``: not a pass *and* not a
+        fail). Without it the critic has one output for two situations, so
+        "I checked and it is fine" and "I have nothing to check against" both
+        come back as '', and '' is read as a pass.
+
+        Deliberately narrow -- it fires only when there is no evidence AND the
+        answer carries a numeric claim. A poem, a function, or a rewrite has
+        nothing to source-check, and refusing to OK those would make the
+        critic useless on the majority of legitimate answers.
+        """
+        if any(s and s.strip() for s in (sources or [])):
+            return False
+        if not (answer or "").strip():
+            return False
+        from modules import grounding
+        return bool(grounding.extract_claims(answer))
 
     @staticmethod
     def _scan_handoff(text: str) -> str:
@@ -1174,9 +1223,11 @@ class ResearchAgent(BaseAgent):
             role="research specialist who gathers and analyzes information"
         )
 
-    def execute(self, task: str, critique: bool = False, reflect: bool = False) -> str:
+    def execute(self, task: str, critique: bool = False, reflect: bool = False,
+                sources: Optional[list] = None) -> str:
         """Research a topic with real tool calling (web search + document reads)."""
-        return self._execute_with_tools(task, critique=critique, reflect=reflect)
+        return self._execute_with_tools(task, critique=critique, reflect=reflect,
+                                          sources=sources)
 
     def execute_stream(self, task: str, critique: bool = False,
                        reflect: bool = False,
@@ -1216,9 +1267,11 @@ class CoderAgent(BaseAgent):
             role="programming expert who writes, reviews, and debugs code"
         )
 
-    def execute(self, task: str, critique: bool = False, reflect: bool = False) -> str:
+    def execute(self, task: str, critique: bool = False, reflect: bool = False,
+                sources: Optional[list] = None) -> str:
         """Write or review code"""
-        return self._execute_with_tools(task, critique=critique, reflect=reflect)
+        return self._execute_with_tools(task, critique=critique, reflect=reflect,
+                                          sources=sources)
 
     def execute_stream(self, task: str, critique: bool = False,
                        reflect: bool = False,
@@ -1252,9 +1305,11 @@ class WriterAgent(BaseAgent):
             role="content writer who creates clear, engaging text"
         )
 
-    def execute(self, task: str, critique: bool = False, reflect: bool = False) -> str:
+    def execute(self, task: str, critique: bool = False, reflect: bool = False,
+                sources: Optional[list] = None) -> str:
         """Write content"""
-        return self._execute_with_tools(task, critique=critique, reflect=reflect)
+        return self._execute_with_tools(task, critique=critique, reflect=reflect,
+                                          sources=sources)
 
     def execute_stream(self, task: str, critique: bool = False,
                        reflect: bool = False,
@@ -1285,9 +1340,11 @@ class AnalyzerAgent(BaseAgent):
             role="data analyst who interprets and analyzes information"
         )
 
-    def execute(self, task: str, critique: bool = False, reflect: bool = False) -> str:
+    def execute(self, task: str, critique: bool = False, reflect: bool = False,
+                sources: Optional[list] = None) -> str:
         """Analyze data or information"""
-        return self._execute_with_tools(task, critique=critique, reflect=reflect)
+        return self._execute_with_tools(task, critique=critique, reflect=reflect,
+                                          sources=sources)
 
     def execute_stream(self, task: str, critique: bool = False,
                        reflect: bool = False,
@@ -1317,9 +1374,11 @@ class PlannerAgent(BaseAgent):
             role="strategic planner who creates actionable plans"
         )
 
-    def execute(self, task: str, critique: bool = False, reflect: bool = False) -> str:
+    def execute(self, task: str, critique: bool = False, reflect: bool = False,
+                sources: Optional[list] = None) -> str:
         """Create a plan"""
-        return self._execute_with_tools(task, critique=critique, reflect=reflect)
+        return self._execute_with_tools(task, critique=critique, reflect=reflect,
+                                          sources=sources)
 
     def execute_stream(self, task: str, critique: bool = False,
                        reflect: bool = False,
@@ -1668,15 +1727,27 @@ class MultiAgentOrchestrator:
         est_tokens = 0.0
         start_time = time.time()
         skipped: List[str] = []
+        # Every tool result retrieved by any step in this run. The critic needs
+        # it: without evidence it cannot tell "verified correct" from
+        # "unchecked", and it answered OK to the second one.
+        run_sources: List[str] = []
 
         finals = self._final_step_ids(steps)
 
-        def _run_step(step):
+        def _run_step(step, step_sources=None):
             prompt = self._build_step_prompt(step, results, task,
                                              is_final=step["id"] in finals)
+            agent = self.agents[step["agent"]]
+            # Hand the agent a list to append its tool results to, so the team
+            # critic can check the final synthesis against real evidence.
+            # Only pass it where execute() takes ``sources`` -- a custom or
+            # older agent still runs, it just contributes no evidence.
+            extra = ({"sources": step_sources}
+                     if step_sources is not None and _accepts_sources(agent.execute)
+                     else {})
             try:
-                return self.agents[step["agent"]].execute(
-                    prompt, critique=critique, reflect=reflect
+                return agent.execute(
+                    prompt, critique=critique, reflect=reflect, **extra
                 )
             except Exception:
                 logger.exception("team step %s (%s) failed", step["id"], step["agent"])
@@ -1702,9 +1773,14 @@ class MultiAgentOrchestrator:
                     len(by_id[sid]["instruction"]) // 4 + 256 for sid in level
                 )
                 step_objs = [by_id[sid] for sid in level]
+                # One list for the whole run, appended to from worker threads
+                # (list.extend is atomic under the GIL). Mirrors
+                # `run_tool_outputs` on the streaming path.
+                level_sources: List[str] = []
                 # Carry the request context (owner) into worker threads so
                 # tools and caches stay tenant-scoped.
-                futures = [submit_with_context(pool, _run_step, st) for st in step_objs]
+                futures = [submit_with_context(pool, _run_step, st, level_sources)
+                           for st in step_objs]
                 # result() with no timeout blocks forever: one wedged agent
                 # would hang the whole @team request past every budget guard
                 # (those only check BEFORE each level). On timeout we degrade
@@ -1731,6 +1807,7 @@ class MultiAgentOrchestrator:
                                     f"finish within {int(step_timeout)}s.]")
                 for sid, out in zip(level, outs):
                     results[sid] = out
+                run_sources.extend(level_sources)
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
 
@@ -1747,8 +1824,11 @@ class MultiAgentOrchestrator:
             )
 
         # 5. Optional critic pass on the combined answer.
+        # The evidence the steps retrieved, so the critic can check the
+        # synthesis instead of judging it against nothing.
         if critique:
-            c = self.agents["analyzer"].critique(task, final_result)
+            c = self.agents["analyzer"].critique(task, final_result,
+                                                 sources=run_sources)
             if c:
                 final_result += f"### Quality Note:\n{c}\n\n"
 
