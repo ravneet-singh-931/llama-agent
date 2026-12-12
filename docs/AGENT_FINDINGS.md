@@ -424,10 +424,11 @@ string triggers a revision.
 unverifiable" while `:1751` still passes no sources would make every non-stream
 `@team` request end in a refusal. That is why they are one change.
 
-**Proof.** `tests/test_critic_golden.py`: 12 passed, 1 skipped. **Five of the
+**Proof.** `tests/test_critic_golden.py`: **13 passed, 1 skipped**. **Six of the
 seven new tests fail against the old code** - verified by stashing the fix and
-re-running, not by inspection. Whole suite: **1226 passed, 2 failed**, the same
-two that failed before the change (`test_multitenancy` bm25, `test_provider_client`
+re-running, not by inspection. Whole suite at the time of the fix: **1232 passed,
+2 failed**, the same two
+that failed before the change (`test_multitenancy` bm25, `test_provider_client`
 phoenix span), so the change introduced no regression across five agent classes.
 `scripts/check_critic.py` with no key exits 2 and says so rather than scoring 0/4.
 
