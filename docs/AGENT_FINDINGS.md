@@ -292,8 +292,9 @@ rather than left to be discovered.
 
 **Symptom.** The critic runs on every agent answer before it streams
 (`multi_agent.py:713`), and it looks tested. `tests/test_review_sources.py` is a
-whole file about it. But every test in that file replaces the model before the
-assertion runs:
+whole file about it. But **four of its five tests replace the model with a stub
+before the assertion runs** (the fifth tests a pure helper and never calls the
+critic), and **none of the five asserts what a real critic decides**:
 
 ```python
 def _fake_chat(captured, reply):          # tests/test_review_sources.py:19
