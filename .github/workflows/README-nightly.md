@@ -11,6 +11,17 @@ between 2026-11-14 and 11-26 the nightly was **green thirteen nights running**
 while the fabrication rate went **6.88% → 12.93%**. No single night was a
 regression. The level still got worse.
 
+## When it runs
+
+**`03:17 UTC`, every day.** Off the hour on purpose: GitHub's scheduler queues
+every `:00` workflow at once and start times slip by ten minutes or more. A
+nightly whose start time drifts cannot be compared to yesterday's start time.
+
+The scheduled run passes no inputs, so it runs **`scope=record`**: all 60 cases
+and a saved recording. It is the only run of the day with a whole day's quota
+behind it, and a report nobody can reproduce is worth less than a recording
+anybody can replay.
+
 ## Why it is not a PR check
 
 Every golden is a real model call plus a judge call, so the suite costs minutes
@@ -87,9 +98,17 @@ quality score.
 ## Why `--pause 25` and a 90-minute timeout
 
 The free tier's per-minute token cap is the binding constraint, not the number of
-cases. Measured on the 11:09 run: **5,239 tokens per case over 36 minutes =
-7,567 tokens/min** against a **7,000 ITPM** limit — **108% of the cap**, which is
-why that run lost its tail to 429s.
+cases. The figures below are **measured, not estimated**, and they date from
+**the 11:09 run in the first week of the nightly, 2026-11** — they have not been
+re-measured since, and they are not re-derived on every run. They are pinned by
+tests, not by this document: `test_the_nightly_pause_can_sustain_a_full_run`
+(`tests/test_evals.py:1065`) recomputes the rate from the workflow's own
+`--pause` value every time the suite runs, and fails if the pause drops below
+what a 60-case run can afford.
+
+At a 10 s pause: **5,239 tokens per case over 36 minutes = 7,567 tokens/min**
+against a **7,000 ITPM** limit — **108% of the cap**, which is why that run lost
+its tail to 429s.
 
 A full run is ~314,000 tokens. Sustained under 7,000/min needs **at least 45
 minutes**, so the pause has to carry it: **25 s gives ~50 minutes and
@@ -116,6 +135,29 @@ is spent** and refuses with exit 4.
 all.** A metric whose history is deleted monthly cannot be asked whether it
 drifted - see C3 in `docs/EVAL_POST_INVENTORY.md`. The 90-day recording is the
 part that survives.
+
+## Replaying a recording
+
+This is the strongest property of the nightly: **a report you can re-check
+later without spending anything.**
+
+```bash
+# The scheduled run writes evals/recordings/<date>-full/ (manifest.json,
+# llm.jsonl, tool.jsonl). Download that artifact, then:
+python -m evals.run --replay evals/recordings/2026-11-12-full
+```
+
+No provider calls, no quota, a few seconds. A miss raises `RecordingMiss`
+rather than falling through to the network, so a replay can never quietly spend
+tokens or return a different answer under the same name.
+
+**What it proves, and what it does not.** A replay proves the *grading pipeline*
+is deterministic: the same answers in produce the same report out. It does not
+prove the agent answers well today - the answers are frozen. Replay checks the
+measuring stick; the nightly checks the thing being measured. Full detail in
+`evals/recordings/README.md`.
+
+A missing directory exits **2** with `No recording at <dir>.`, not a crash.
 
 ## Manual run
 
