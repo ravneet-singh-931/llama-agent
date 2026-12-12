@@ -97,31 +97,28 @@ quality score.
 
 ## Why `--pause 25` and a 90-minute timeout
 
-The free tier's per-minute token cap is the binding constraint, not the number of
-cases. The figures below are **measured, not estimated**, and they date from
-**the 11:09 run in the first week of the nightly, 2026-11** — they have not been
-re-measured since, and they are not re-derived on every run. They are pinned by
-tests, not by this document: `test_the_nightly_pause_can_sustain_a_full_run`
-(`tests/test_evals.py:1065`) recomputes the rate from the workflow's own
-`--pause` value every time the suite runs, and fails if the pause drops below
-what a 60-case run can afford.
+**The per-minute token cap is the binding constraint, not the case count.** A
+full run at a 10 s pause overran it and lost its tail to 429s - 31 cheap cases
+died behind 5 expensive ones. The fix was pace, not fewer cases.
 
-At a 10 s pause: **5,239 tokens per case over 36 minutes = 7,567 tokens/min**
-against a **7,000 ITPM** limit — **108% of the cap**, which is why that run lost
-its tail to 429s.
+`--pause 25` is not a free-floating preference. `test_the_nightly_pause_can_sustain_a_full_run`
+(`tests/test_evals.py:1065`) reads the pause **out of this workflow** and
+recomputes the sustained rate against the 7,000 ITPM cap every time the suite
+runs. Below 20, CI goes red.
 
-A full run is ~314,000 tokens. Sustained under 7,000/min needs **at least 45
-minutes**, so the pause has to carry it: **25 s gives ~50 minutes and
-~6,300/min**.
+That test pins the **pause**, not the token figure. The tokens-per-case number
+it multiplies by is a hardcoded literal, so if the agent starts producing longer
+answers, the test stays green and this arithmetic goes stale. Nothing
+re-measures it. What that number is, where it came from, and the run behind it
+are in `docs/EVAL_FINDINGS.md` - not here, because a manual that copies a
+measurement stops being a manual the day the measurement changes.
 
-The timeout is **90 minutes, not 60**, because a healthy full run is 50–55
-minutes and `team-todo-landing` alone can take 300 s. The old cap would have
-killed a healthy run exactly as it reached its tail.
-
-The daily cap is **per model**, not per account. A full run after the per-case
-token budget needs ~195,500 input tokens against 200,000 — **2.2% headroom** —
-which is why `run.py`'s preflight computes the figure **before the first token
-is spent** and refuses with exit 4.
+**The 90-minute timeout follows from the construction.** 60 cases at ~25 s of
+work is 25 minutes; 60 gaps at 25 s is another 25. That is ~50 minutes, and the
+timeout has to clear the slowest case on top of it - the per-case ceiling is
+300 s (`--timeout` default in `evals/run.py:1337`), and the slowest measured
+team case took 139.8 s. The old 60-minute cap would have killed a healthy run
+exactly as it reached its tail.
 
 ## Artifacts
 
