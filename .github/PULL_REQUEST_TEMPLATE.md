@@ -16,12 +16,18 @@ Fixes #
 
 ## Testing
 
-- [ ] Tests pass locally (`pytest tests/ -v -m "not mcp"`)
-- [ ] 52/52 full-stack checks pass (`python final_verify.py`)
-- [ ] k8s manifests valid (`python k8s_check2.py`)
-- [ ] Bandit security scan clean
-- [ ] flake8 passes
-- [ ] pip-audit clean
+Every command below is one CI actually runs, in `.github/workflows/main.yml`.
+If a box cannot be ticked, say why in the description rather than leaving it
+blank - a green check that was never run is the failure mode this repository
+exists to document.
+
+- [ ] Tests pass locally: `pytest tests/ -v -m "not mcp" -p no:phoenix`
+- [ ] Offline eval gate passes: `python -m evals.gate -v` (no API key, seconds)
+- [ ] Eval selftest passes: `python -m evals.run --selftest` (free, no model calls)
+- [ ] CI is green (it runs all of the above plus coverage, security, lint)
+
+Nothing to run locally for these three - they are CI-only and need no local box:
+coverage floor (`--cov-fail-under=85`), `bandit`, `pip-audit`, `flake8`.
 
 ## Checklist
 
