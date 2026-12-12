@@ -213,3 +213,55 @@ answer** — and the only defence is measuring the thing twice.
 
 The README's [bugs table](../README.md#-bugs-found-and-fixed) is the flat list of all 39
 findings across every part, with the fix and the proof for each.
+
+---
+
+## The critic finding, in plain words
+
+The section above is the engineering version. This is the same finding written
+for someone who will read it once and needs to understand it — no line numbers,
+no jargon.
+
+**In one sentence:** an AI fact-checker counted *"nothing to check"* as
+*"everything is correct."*
+
+**1. The setup.** A "critic" is an AI reviewer. Every answer the agent produces
+is shown to the critic, along with the source documents the answer was built
+from, and the critic either says OK or lists problems. Only then does the user
+see the answer.
+
+**2. The false sense of security.** All the tests were green. They had to be —
+four of the five tests in the critic's test file replaced the real AI with a
+fake one that always replied "OK", and then checked that the fake's "OK" came
+back as a pass. **The tests were checking the plumbing, not the judgement.**
+Green tests said the wires were connected. They said nothing about whether the
+thing on the other end was thinking.
+
+**3. The real test — four cases, answers already known.**
+
+- **Cases 1 and 2** used **the same source document.** One answer quoted the
+  numbers from it correctly; the other invented three numbers that appear
+  nowhere. The critic **passed the true one and caught the false one.**
+- **Case 3** had every number correct and the meaning **reversed** — the source
+  said quality went *down*, the answer said it went *up*. The automated check
+  (which only asks "is this number present?") scored it perfect. **The critic
+  caught it.** That is the reason to have both kinds of check, not one.
+- **Case 4** had **no source document at all.** Instead of *"I can't verify
+  this,"* the critic said **OK.**
+
+**4. The root bug.** The code treated an **empty reply** from the critic as
+**"passed."** When the critic had no evidence to check against, it had nothing
+to say, so it said nothing — and silence was read as approval. Worse, one of the
+live paths — the non-streaming `@team` route — was calling the critic with no
+sources **every single time**, so that route's reviews had never checked anything
+against anything.
+
+**5. The honest lesson.** After fixing it, the score was 4 out of 4. Then the
+fix itself was tested with an obvious lie and no source — *"Einstein invented the
+telephone."* The new rule looks for **numbers**, and that sentence has none, so
+the lie still passes. **A fix is only as wide as the case it was written for, and
+the only way to know the width is to attack it.**
+
+**What a reader should take from this:** a green test suite is evidence that the
+tests ran, not that the check works. The check that matters is the one you tried
+to break and could not.
