@@ -1740,6 +1740,31 @@ Tests: **833 → 839 passing**, 6 skipped, 17 deselected.
   description, with the chat and Grafana screenshots as clickable thumbnails; shorter
   scope note.
 
+### Unreleased — November/December 2026 (audit continuation)
+
+This period is documented in [`docs/`](docs/README.md) rather than here, because the
+documents are longer than a changelog entry and carry the measurement for each claim.
+Summary of what changed, with the document that proves it:
+
+- **Eval floors** — an absolute floor, not only a comparison to yesterday, so a
+  slow decline can fail the build. `docs/EVAL_FINDINGS.md` finding 20.
+- **The critic** — `critique()` returned `""` both when an answer was fine and when
+  there was no evidence to check it, so `@team`'s non-streaming path passed
+  unchecked answers. Fixed on both halves; `docs/CASE_STUDIES.md` Part 2, and
+  finding D6 in `docs/notes/EVAL_POST_INVENTORY.md`.
+- **Refresh-token rotation** — single-use tokens via a per-user generation
+  counter, enforced on both the `/auth/refresh` path and the identity middleware
+  that also minted access tokens. `docs/SECURITY_FINDINGS.md`.
+- **The drift** — thirteen consecutive green nightlies while fabrication went
+  6.88% -> 12.93%. Recorded as finding 21 and in `docs/DRIFT_FINDING.md`.
+- **`diagrams/` removed** — 13 session files, 4,915 lines, unreferenced. Their 130
+  findings were moved into `docs/` first, then the folder was deleted.
+- **CI** — both deploy jobs parked behind an `ENABLE_DEPLOY` repository variable
+  instead of `if: false`, so the reason is visible in Settings. `docs/CI_FINDINGS.md`.
+- **`.dockerignore`** — `migrations/` was excluded from the image while
+  `alembic.ini` was copied in, so `init_db()` could never run `alembic upgrade`
+  and silently fell back to `create_all`. Removed from the ignore list.
+
 ## [3.5.6] - 2026-10-26
 
 Found by a hand-run audit of the whole repo (Bandit, flake8, pip-audit, the MCP server

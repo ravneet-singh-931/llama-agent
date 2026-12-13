@@ -51,7 +51,6 @@ data
 uploads
 memory
 backups
-migrations
 *.log
 conversation_memory.json
 fact_memory.json
