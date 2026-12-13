@@ -134,3 +134,52 @@ def test_liveness_panels_are_not_forced_to_zero():
     """
     panel = next(p for p in _dashboard()["panels"] if p["title"] == "Requests / sec")
     assert "or vector(0)" not in panel["targets"][0]["expr"]
+
+
+# Panels whose truthful answer before any traffic is 0, not a blank chart.
+# A blank panel on a dashboard reads as "the dashboard is broken".
+MUST_READ_ZERO = (
+    "HTTP 5xx / sec",
+    "LLM spend (USD, cumulative)",
+    "LLM tokens",
+    "Grounding & citation quality",
+)
+
+
+def test_quiet_panels_read_zero_instead_of_blank():
+    """Every panel whose healthy state is 'nothing has happened yet' says 0.
+
+    Found on the live dashboard twice: HTTP 5xx read "No data" while the service
+    was fine, and the LLM panels read "No data" before the first model call.
+    Both are the counter behaving correctly and the panel reading badly -
+    silence and zero look identical on screen and mean opposite things.
+    """
+    panels = {p["title"]: p for p in _dashboard()["panels"]}
+    missing = [
+        title for title in MUST_READ_ZERO
+        if not all("or vector(0)" in t["expr"] for t in panels[title]["targets"])
+    ]
+    assert not missing, f"panels that render blank instead of 0: {missing}"
+
+
+def test_liveness_panels_still_go_blank():
+    """The counterpart: a panel that must be able to show silence keeps that ability.
+
+    Requests/sec and the latency panels are deliberately NOT forced to zero -
+    a flat zero there would mean "the service is idle", which is different from
+    "the service is not answering" and must stay distinguishable.
+    """
+    panels = {p["title"]: p for p in _dashboard()["panels"]}
+    for title in ("Requests / sec", "Chat latency percentiles", "Chat p90"):
+        for t in panels[title]["targets"]:
+            assert "or vector(0)" not in t["expr"], f"{title} must not fake a zero"
+
+
+def test_quiet_panel_descriptions_warn_about_the_dead_scrape():
+    """If a panel cannot distinguish 'quiet' from 'unscraped', it must say so."""
+    panels = {p["title"]: p for p in _dashboard()["panels"]}
+    for title in MUST_READ_ZERO:
+        desc = panels[title]["description"].lower()
+        assert "scrape" in desc or "0 until" in desc or "reads 0" in desc, (
+            f"{title} does not explain what a zero means: {desc!r}"
+        )
