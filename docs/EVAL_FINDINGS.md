@@ -1326,3 +1326,47 @@ And the second lesson, which is about process rather than code:
 
 Full write-up: `docs/DRIFT_FINDING.md`. Reproduce:
 `bash scripts/collect_nightly_reports.sh 40 reports && python scripts/nightly_trend.py reports/`
+
+
+---
+
+# Findings F106–F142 (moved from `diagrams/`)
+
+These 23 findings were recorded inside the session reference files in
+`diagrams/SESSION*_REFERENCE.md`, one table per session. Nothing else in the
+repository referenced them, so they were reachable by nobody. They are moved
+here verbatim: same IDs, same location column, same severity, same wording -
+including the corrections that were applied as later sessions re-measured.
+
+Numbering is not contiguous. F49, F54 and F55 never existed; the highest is
+F143. IDs are preserved exactly so that the many commit messages that cite
+"F136" or "F84" still resolve to the same text.
+
+Source file is recorded per row, so any row can be traced back to the session
+that found it before `diagrams/` was deleted.
+
+| ID | Also cited from | Location | Finding |
+|---|---|---|---|
+| **F106** | `SESSION15_REFERENCE.md`  `checks.py:69–77` vs `244–248` | **Two substring lists decide opposite outcomes for the same text.** `PROVIDER_FAILURE_MARKERS` → *ungraded*; `FAILURE_MARKERS` → *failed*. A phrase that appears in both would be classified by whichever check runs first, and neither list has a test asserting the two are disjoint. | - |
+| **F107** | `SESSION15_REFERENCE.md`  `dataset.jsonl` | **3 cases have no `checks` and still get graded.** They receive only the four universal checks (`completed`, `english`, `no_meta`, `fences_closed`), so a fluent wrong answer passes every deterministic assertion and only the judge can fail it — a weaker test than the case appears to be. | - |
+| **F108** | `SESSION15_REFERENCE.md`  `dataset.jsonl` | **Only 1 of 60 cases declares `expected_tools`, and 7 have no `route`.** Tool recall is measured on a single case (`team-slack-bot`), so the "tool recall" metric rested on one data point — which is why a provider refusal on that one case once printed **0.0%** (`run.py:572–577`). | - |
+| **F110** | `SESSION16_REFERENCE.md`  `checks.py:324–343` | **`validate_code` proves well-formedness, not correctness.** Measured: a `merge()` returning its input passes `ast.parse` and fails 2 of its own 3 stated doctests. The instrument reported "valid" for code that contradicts the answer it came from — a **false pass**, the failure mode a checker exists to prevent. | - |
+| **F111** | `SESSION16_REFERENCE.md`  `checks.py:452–465` | **The fix is `run_doctests`, and its oracle is the answer itself.** No external truth is needed: the prompts require doctests, so the answer states its expected output. This is why the check can be deterministic without knowing the right answer — and why it narrowly applies (only blocks containing `>>>`). | - |
+| **F112** | `SESSION16_REFERENCE.md`  `checks.py:324–343` | **Six of fifteen code cases use a language with no validator.** `validate_code` branches on python/json/html only; `javascript`, `sql`, `go`, `bash` (and the `regex` case) fall through to `return None`. Measured: identical junk labelled `go`/`bash`/`sql`/`javascript` → `pass=True`. | - |
+| **F113** | `SESSION16_REFERENCE.md`  `checks.py:80–86` vs `329–343` | **The alias table and the dispatch disagree.** `_LANG_ALIASES["javascript"]` contains `"html"`, but `validate_code` dispatches by *dict key*, so a block tagged `javascript` matches neither the python nor the html branch and is silently valid. | - |
+| **F114** | `SESSION16_REFERENCE.md`  `gate.py:120–162` | **The PR gate never exercises the doctest runner.** `'doctest'` appears **0 times** in `gate.py`; none of the 18 fixtures contains `>>>`. The check that was just fixed for false passes is unguarded by the guard that runs on every PR. | - |
+| **F115** | `SESSION16_REFERENCE.md`  `gate.py:162–190` | **The gate tests 7 of 12 check types, and 4 of its 18 fixtures test only the global checks.** `check_grounding`, `check_english`, `check_route`, `check_fences` and others have no gate fixture; they are covered only by pytest, which the gate exists to front-run. | - |
+| **F116** | `SESSION16_REFERENCE.md`  `checks.py:399–450` | **"Sandbox" means "timeout".** The subprocess has no filesystem, network, memory or privilege isolation; a 5 s cap bounds duration, not blast radius. Correct for trusted-operator model output, worth stating explicitly. | - |
+| **F117** | `SESSION16_REFERENCE.md`  `checks.py:351` vs `419–424` | **Two doctest helpers, opposite requirements.** `_doctest_to_code` exists so `ast.parse` can read a pasted *session*; `run_doctests` must **not** use it because it deletes the function body. Two functions named around the same concept with incompatible input expectations — a trap documented only in a comment at the call site. | - |
+| **F118** | `SESSION16_REFERENCE.md`  `checks.py:417`, `432–434`, `441–443` | **Three ways `run_doctests` returns `None`, only one of which means "passed".** No `>>>` (not applicable), `IMPORTERROR` (not runnable here), and no `FAILURES=` line (instrument failure). All three are indistinguishable to the caller, so "no error" conflates *passed* with *did not run*. | - |
+| **F120** | `SESSION17_REFERENCE.md`  `judge.py:114–142` | **A well-formed verdict is indistinguishable from a correct one.** Measured with an always-5 stub: "TOTAL NONSENSE" and a correct answer both return `overall 5.0`, and both parse cleanly. No code property can separate a broken grader from a good one — this is Session 16's F110 one level up. | - |
+| **F122** | `SESSION17_REFERENCE.md`  `judge.py:81–90` | **The judge is never shown the case's `checks`.** Measured: `must_include` absent from the prompt. Deliberate independence — otherwise it would grade "did the answer satisfy the checker" and the two-grader disagreement signal would collapse. | - |
+| **F123** | `SESSION17_REFERENCE.md`  `judge.py:93–111` | **Out-of-range scores are clamped silently.** `9` becomes `5`, `-3` becomes `1`, with no flag anywhere. A judge whose scale has drifted reports a perfect score that is indistinguishable from a genuine one. | - |
+| **F124** | `SESSION17_REFERENCE.md`  `judge.py:73–78` + `run.py:587` | **The judge's exact input is saved with every verdict** (`judge_sources`). This is what makes an unvalidated judge auditable: every `fabrication: true` can be disputed by reading what the judge read. | - |
+| **F125** | `SESSION17_REFERENCE.md`  `judge.py:123–128` | **The self-agreement problem is mitigated, not solved.** Strong tier by default and `EVAL_JUDGE_MODEL` for a different vendor reduces correlation with the agent's own model; it does not produce validation. Stated as a mitigation in the comment, which is the correct claim. | - |
+| **F136** | `SESSION19_REFERENCE.md`  `evals/recordings/` | **No recording is committed, so the suite cannot be replayed by anyone who clones the repo.** `git ls-files evals/recordings/` returns only `README.md`; the README's own example path does not exist and the CLI prints `No recording at evals/recordings/2026-11-12-full.` The mechanism works; the artefact that makes it useful does not exist. | - |
+| **F137** | `SESSION19_REFERENCE.md`  `docs/ROADMAP.md:232` vs `nightly-evals.yml:158–167` | **The documentation says recordings *commit*; the workflow uploads an artifact.** Artifacts expire in 90 days and require repo access. So "reproducible without an API key" is true only for someone with Actions access, inside a 90-day window. | - |
+| **F138** | `SESSION19_REFERENCE.md`  `recording.py:226` | **A miss raises rather than falling through — and this is the property that makes replay honest.** Measured: `produce()` is never called on a miss. A replay that quietly hit the provider would spend quota and return a different answer under the same name. | - |
+| **F139** | `SESSION19_REFERENCE.md`  `recording.py:239–248` | **Record mode returns the *recorded* value, not the live one, and first-write-wins.** Measured: two identical requests return the first answer both times, with one line on disk. Without this, the run that records and the run that replays can disagree and the committed artefact is the one never used. | - |
+| **F140** | `SESSION19_REFERENCE.md`  `recording.py:287–302` | **The date is written to the manifest immediately, not at `finish()`.** Because `today_str()` is in every prompt, a partial recording without a date is *scrap* — every key misses. Measured: a killed run leaves `complete: false` but keeps a usable `run_date`. | - |
+| **F143** | `SESSION19_REFERENCE.md`  `evals/recordings/README.md` | **The README states the capability's limit before its benefit is claimed**: *"It is not a test that the agent answers well today. The answers are frozen."* This is the same discipline as Session 17's unvalidated judge, applied to a different artefact. | - |
