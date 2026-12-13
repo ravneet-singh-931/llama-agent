@@ -370,3 +370,34 @@ Stated so it is not discovered by a reader first.
   indistinguishable from vector search. A larger corpus would settle it.
 - **The reranker is CPU-only and costs ~1 s per query** (0.29 s → 1.25 s p50). Not
   measured: whether that second buys anything the answer model notices.
+
+
+---
+
+# Findings F14–F129 (moved from `diagrams/`)
+
+These 10 findings were recorded inside the session reference files in
+`diagrams/SESSION*_REFERENCE.md`, one table per session. Nothing else in the
+repository referenced them, so they were reachable by nobody. They are moved
+here verbatim: same IDs, same location column, same severity, same wording -
+including the corrections that were applied as later sessions re-measured.
+
+Numbering is not contiguous. F49, F54 and F55 never existed; the highest is
+F143. IDs are preserved exactly so that the many commit messages that cite
+"F136" or "F84" still resolve to the same text.
+
+Source file is recorded per row, so any row can be traced back to the session
+that found it before `diagrams/` was deleted.
+
+| ID | Also cited from | Location | Finding | Severity |
+|---|---|---|---|---|
+| **F14** | `SESSION8_REFERENCE.md`  `security.py:79` | `content_type` is a declared parameter, passed by the caller, **never read**. No MIME check, no magic-byte check, no signature inspection anywhere on the upload path. | High |
+| **F15** | `SESSION8_REFERENCE.md`  `rag.py:103` `read_docx` | No decompression limits of any kind. Measured **77× memory amplification** (7.8 MB file → 599 MB RSS) with no guard. `read_pdf` has no page cap either. | High |
+| **F16** | `SESSION8_REFERENCE.md`  `security.py:146` | `get_upload_path` uses `startswith` **without** `os.sep`; `is_path_within_roots` at 174 in the same file gets it right (`== root or startswith(root + os.sep)`). Measured: `upload-evil` judged *inside* `upload`. Latent — `sanitize_filename` removes `/` and `..` first, so unreachable today. | Medium (latent) |
+| **F17** | `SESSION8_REFERENCE.md`  `rag.py:44` `read_csv` | Reads every row to count them but keeps only the **first 10**. Measured: 1 000-row CSV → 435 chars, `user500` and `user999` **absent**. Rows 11+ are silently unindexed and the user is told "success". | Medium |
+| **F18** | `SESSION8_REFERENCE.md`  `rag.py:222` `_split_text` | Hard **fixed-width** slicing: `text[i:i+500]`, cutting mid-word, mid-sentence, mid-table-row. Applies to `SimpleRAG` only. (Session-8 correction: the production path is `USE_OPTIMIZED_RAG=true` → `OptimizedRAG` → `ContextualRetriever` → `SemanticChunker`, which splits on sentence boundaries. So F18 is *not* the live path — but see F24.) | Medium (fallback path) |
+| **F20** | `SESSION8_REFERENCE.md`  `rag.py:103` / stdlib | A ZIP's declared uncompressed size is **attacker-controlled**. Measured: a **204 KB** zip declaring `file_size=1000` expanded to **200 MB** (peak RSS 612 MB) before the CRC check fired. A pre-decompression per-entry size check is therefore **bypassable**; only a *streaming* cap that aborts mid-read, or an `RLIMIT_AS` subprocess, actually holds. | - |
+| **F22** | `SESSION8_REFERENCE.md`  `api.py:2407` `POST /documents/read` | A **second, independent** user-controlled file-path ingress: `file_path: str` as a bare body parameter. Contained by `is_path_within_roots(candidate, [_user_upload_dir(uid)])` at 2420 **and again** at 2423, verified by measurement: `/etc/passwd` DENY, `alice-evil` prefix trap DENY, `uploads/alice/../../../etc/passwd` DENY, bare `a.txt` DENY-but-rebased. This is the *correct* containment predicate applied twice — and it is the proof that `get_upload_path`'s version (F16) is a slip, not a house style. Still: `.docx` may be re-indexed here, so **F15 (no decompression limits) applies to this route too** — the upload cap does not. | - |
+| **F23** | `SESSION8_REFERENCE.md`  `security.py:29` | `ALLOWED_EXTENSIONS` **includes `.py`**. Uploading executable source is *allowed*, and `BLOCKED_EXTENSIONS` simultaneously lists `.sh`/`.js`/`.php` — a denylist and allowlist that disagree about what "dangerous" means. `.py` is harmless only because no execution sink exists (F-nothing-today); it is a loaded gun pointed at the next feature. | - |
+| **F24** | `SESSION8_REFERENCE.md`  `rag_optimizations.py:136` `SemanticChunker` | `overlap` is a **constructor parameter that is stored and never read** — `self.overlap = overlap` at 138, and that is the *only* occurrence in the file (grep-verified). Measured: `split()` output is **byte-identical** for `overlap=0` and `overlap=100`. The production path therefore has zero overlap, while `OptimizedRAG` and `ContextualRetriever` both advertise `semantic_chunk_overlap=100` in their signatures. A dead parameter that lies about a retrieval guarantee. | Medium |
+| **F25** | `SESSION8_REFERENCE.md`  `doc_answers.py:191` `is_document_question` | Routing gate excludes ordinary questions. Measured: `"what is user 812's email?"` → **AGENT path**, not RAG. Same for `"in the csv, …"` and `"what does the data.csv say about user 812?"`. Only the explicit form `"from the uploaded file, …"` routes to documents. So the correct answer to Q5 begins **before** `read_csv`: for the question as literally asked, the CSV is never consulted at all. | - |
