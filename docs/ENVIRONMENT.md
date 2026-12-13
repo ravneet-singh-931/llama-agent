@@ -67,13 +67,14 @@ then the default — so setting either form works.
 | `MCP_SERVER_URL` | MCP agent server base URL (SSE) | `http://mcp-server:8001/sse` (k8s: `http://llama-agent-mcp-server-service:8001/sse`) |
 
 The full agent list — token budgets per specialist, handoff sizes, cache TTLs — is
-in [`.env.example`](../.env.example), which documents 131 variables with the file
+in [`.env.example`](../.env.example), which documents 132 variables with the file
 that reads each one.
 
 ## Observability
 
 | Variable | Description | Default |
 |---|---|---|
+| `METRICS_SCRAPE_TOKEN` | Bearer token required on `/metrics`. Unset leaves it open (Compose-internal behaviour). Set it on a public URL - the endpoint exposes route names, error rates, agent mix and per-user LLM spend. Also what Grafana Cloud's Metrics Endpoint integration expects: a 401 challenge, not a target that ignores `Authorization`. Basic auth accepted, token in the password field | unset |
 | `METRICS_ALLOW_PROXIED` | `1` = serve `/metrics` even through a proxy (off: proxied requests get 404) | `0` |
 | `SSL_CN` | Common name for the auto-generated self-signed Nginx cert | `localhost` |
 | `PORT` | Port the MCP agent server binds when `--port` is not passed. PaaS platforms inject it; if the container ignores it, the public URL answers nothing. Compose passes `--port` explicitly, so it has no effect there | `8001` |

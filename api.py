@@ -11,10 +11,12 @@ Features:
 """
 
 import asyncio
+import base64
 import json
 import logging
 import os
 import re
+import secrets
 import socket
 import sys
 import time
@@ -2764,6 +2766,41 @@ async def get_metrics_prometheus(request: Request):
     and are refused, so internal metrics (routes, error rates, agent usage)
     are never public. Set METRICS_ALLOW_PROXIED=1 to opt out.
     """
+    # Optional bearer token. Set METRICS_SCRAPE_TOKEN to require one.
+    #
+    # Why this exists: without it /metrics answers 200 to anybody on the
+    # internet, and exposes route names, error counts, per-user LLM spend and
+    # the agent task mix. That was tolerable while it was Compose-internal; it
+    # is not on a public PaaS URL.
+    #
+    # Grafana Cloud's "Metrics Endpoint" integration is also built around a
+    # target that *challenges* for credentials - it sends the configured auth
+    # and reports "ensure your URL is correctly setup to handle authentication
+    # credentials" when the endpoint ignores the header instead of validating
+    # it. Answering 401 with a WWW-Authenticate header is what it expects.
+    from modules.secrets import get_secret
+
+    scrape_token = get_secret("METRICS_SCRAPE_TOKEN", default="")
+    if scrape_token:
+        presented = request.headers.get("authorization", "")
+        scheme, _, value = presented.partition(" ")
+        # Accept both forms: "Bearer <token>" from Prometheus/Alloy, and the
+        # "Basic <user:token>" that a scrape-job form produces from a username
+        # and password pair. Compared with compare_digest, not ==, so a wrong
+        # token cannot be discovered a character at a time.
+        if scheme.lower() == "basic":
+            try:
+                decoded = base64.b64decode(value).decode("utf-8", "replace")
+            except Exception:
+                decoded = ""
+            _, _, value = decoded.partition(":")
+        if not scheme or not secrets.compare_digest(value, scrape_token):
+            raise HTTPException(
+                status_code=401,
+                detail="Metrics require a bearer token",
+                headers={"WWW-Authenticate": 'Bearer realm="metrics"'},
+            )
+
     if (request.headers.get("x-forwarded-for")
             and os.getenv("METRICS_ALLOW_PROXIED", "0") != "1"):
         raise HTTPException(status_code=404, detail="Not Found")
