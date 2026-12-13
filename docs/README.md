@@ -19,7 +19,7 @@ passes, or by a quoted command output - not by sabotage.
 This page is the map. Start at the table, then open the one document that
 interests you. You do not need to read them in order.
 
-**26 documents, 10,599 lines** — 23 in `docs/` and 3 in `docs/notes/`. The counts
+**30 documents, 10,951 lines** — 27 in `docs/` and 3 in `docs/notes/`. The counts
 below are counted from the files, not remembered.
 
 ---
@@ -30,7 +30,7 @@ These record something that was wrong, what it cost, and what changed.
 
 | Document | Lines | Holds | Status |
 |---|---:|---|---|
-| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | 1,375 | **20 findings** (numbered 1–15, 17–21) + 23 table rows from `diagrams/`. The measuring stick: 60 cases, judges, grounding, regression detection | ✅ |
+| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | 1,439 | **20 findings** (numbered 1–15, 17–21) + 23 table rows from `diagrams/`. The measuring stick: 60 cases, judges, grounding, regression detection | ✅ |
 | [`SECURITY_FINDINGS.md`](SECURITY_FINDINGS.md) | 847 | **S1–S9.** Auth, CORS, containment, PII, refresh-token rotation. S9 lists six open findings, recorded not fixed | ✅ 8 fixed, S9 open |
 | [`COVERAGE_API.md`](COVERAGE_API.md) | 1,237 | Measured `api.py` coverage: 46% → **74%**. Line by line, not estimated | ✅ |
 | [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | 579 | The five agents, the critic, the orchestrator. 6 prose findings + **97 table rows** | ✅ 4 open, reasoned |
@@ -40,7 +40,7 @@ These record something that was wrong, what it cost, and what changed.
 | [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md) | 366 | **8 cluster checks** against 30 YAML files / 87 objects, on a live 1-node cluster | ⏸ cluster work parked by decision |
 | [`CODE_QUALITY.md`](CODE_QUALITY.md) | 219 | **8 findings.** Two feature-flag systems, 60 silent handlers, 31 unused locals, the Streamlit deletion, the route split | ✅ |
 | [`CI_FINDINGS.md`](CI_FINDINGS.md) | 192 | **8 findings.** Every one the same failure: the job reported success for something it did not do | ✅ |
-| [`MIGRATIONS.md`](MIGRATIONS.md) | 124 | `create_all` cannot add a column. Alembic baseline, the logger bug, the env leak | ✅ verified on SQLite only |
+| [`MIGRATIONS.md`](MIGRATIONS.md) | 138 | `create_all` cannot add a column. Alembic baseline, the logger bug, the env leak | ✅ verified on SQLite only |
 | [`E2E_JOURNEY.md`](E2E_JOURNEY.md) | 74 | The first end-to-end test, and the four wrong assumptions it caught | ✅ |
 | [`DRIFT_FINDING.md`](DRIFT_FINDING.md) | 163 | **F144.** Thirteen green nights while fabrication went 6.88% → 12.93% | ✅ recorded |
 
@@ -80,9 +80,13 @@ anything about the application.
 
 | Document | Lines | Holds |
 |---|---:|---|
-| [`FILE_MAP.md`](FILE_MAP.md) | 137 | **All 39 modules, the frontend routes, all 70 test modules, `config/`** — what each file is for |
+| [`FILE_MAP.md`](FILE_MAP.md) | 165 | **All 39 modules, the frontend routes, all 70 test modules, `config/`** — what each file is for |
 | [`REQUEST_FLOW.md`](REQUEST_FLOW.md) | 146 | One `POST /chat`, step by step through real line numbers |
 | [`RUNNING_TESTS.md`](RUNNING_TESTS.md) | 130 | The CI command, why each flag exists, and the traps that cost real time |
+| [`ENVIRONMENT.md`](ENVIRONMENT.md) | 103 | **Every environment variable** — required, storage, models, auth, RAG, agents, observability, deploy flags — plus the ones that look like settings but are not read by the app |
+| [`CLOUD_HARDENING.md`](CLOUD_HARDENING.md) | 124 | **The nine cloud points**, what is a manifest vs a scaffold, the Kubernetes deploy, the deploy flags, and the parked CI deploy |
+| [`COMMANDS.md`](COMMANDS.md) | 97 | **The commands**, and the ones that reproduce each number quoted in these documents |
+| [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) | 89 | The four failures that cost real time, and where else to look |
 | [`SLO.md`](SLO.md) | 70 | Chat latency SLOs per route, and the multi-window burn-rate alerts |
 
 ---
@@ -156,6 +160,7 @@ as the highest number - they are different figures, and both are given.**
 | `CI_FINDINGS` | **8** | 1–8 | |
 | `MY_ERRORS` | **25** | 1–25 | |
 | `EVAL_POST_INVENTORY` | **27** | A1–A7, B1–B8, C1–C6, D1–D6 | |
+| `ENVIRONMENT`, `CLOUD_HARDENING`, `COMMANDS`, `TROUBLESHOOTING` | **not findings** | — | new 2026-12-13, moved out of the README |
 
 `F49`, `F54` and `F55` do not exist. They were never assigned, and the numbering
 was left alone rather than renumbered, because every other document cites the

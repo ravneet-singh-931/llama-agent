@@ -1,0 +1,103 @@
+# Environment variables
+
+**Moved out of the README, 2026-12-13.** This is the full list; the README keeps
+only the four you must set to start.
+
+**Secrets come in as files, not env values, in Docker Compose and Kubernetes.**
+Each `*_FILE` variable names a path under `/run/secrets/`, and `modules/secrets.py`
+reads the file's contents. `get_secret("X")` checks `X_FILE` first, then `X`,
+then the default — so setting either form works.
+
+## Required to start
+
+| Variable | Description | Default |
+|---|---|---|
+| `GROQ_API_KEY_FILE` | Path to Groq API key (Docker secret) | `/run/secrets/groq_api_key` |
+| `JWT_SECRET_KEY_FILE` | Path to JWT secret (Docker secret). **Required when `ENVIRONMENT=production`** — the app refuses to start without it | `/run/secrets/jwt_secret_key` |
+| `DATABASE_URL` | PostgreSQL async connection — **without** a password; it is injected from `POSTGRES_PASSWORD(_FILE)` | `postgresql+asyncpg://postgres@postgres:5432/llama_agent` |
+| `POSTGRES_PASSWORD_FILE` / `POSTGRES_PASSWORD` | Postgres password (Docker secret / k8s Secret) | `/run/secrets/postgres_password` |
+
+## Storage and cache
+
+| Variable | Description | Default |
+|---|---|---|
+| `REDIS_URL` | Redis connection (also the shared fact store) | `redis://redis:6379` |
+| `CHROMA_SERVER_URL` | ChromaDB server for the shared vector index (all replicas) | unset → local `PersistentClient` |
+
+## Models
+
+| Variable | Description | Default |
+|---|---|---|
+| `LLM_MODEL_STRONG` | Strong model (agents, one-shot answers, RAG) | `qwen/qwen3.8-27b` |
+| `LLM_MODEL_FAST` | Fast model (streaming chat, reformulation, 429 fallback) | `openai/gpt-oss-20b` |
+| `LLM_MODEL` | Legacy single-model override, used when the tier vars are unset | — |
+| `GROQ_PRICING` | JSON price overrides for cost tracking, e.g. `{"qwen/qwen3.8-27b":{"input":0.2,"output":0.6}}` (USD / 1M tokens) | built-in Groq list prices |
+| `GROQ_MODEL_STRONG` / `GROQ_MODEL_FAST` | Per-provider model overrides (OpenAI/Anthropic variants also supported) | provider defaults |
+| `LLM_PROVIDER_CHAIN` | **(Cloud point 9)** Ordered providers to try, comma-separated; Groq appended as fallback | `groq` |
+| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | **(Cloud point 9)** Paid provider keys for the multi-provider chain | unset |
+
+## Authentication
+
+| Variable | Description | Default |
+|---|---|---|
+| `JWT_EXPIRE_MINUTES` / `JWT_REFRESH_EXPIRE_DAYS` | Access / refresh token lifetime | `30` / `7` |
+| `ENVIRONMENT` | `development` or `production` | `production` |
+
+## RAG
+
+| Variable | Description | Default |
+|---|---|---|
+| `USE_OPTIMIZED_RAG` | Hybrid BM25+vector search, reranker, CRAG, semantic cache | `true` (Compose/k8s) |
+| `RAG_CONTEXTUAL` / `RAG_SUMMARY_MAX_TOKENS` | Contextual chunk summaries at upload (not measured yet) / their token budget (the fast model reasons first) | `0` / `1024` |
+| `RAG_CACHE_MAX_DISTANCE` | Semantic cache: max cosine distance for a repeated question (numbers must also match) | `0.05` |
+| `RAG_CRAG` / `RAG_DECOMPOSE` / `RAG_QUERY_REWRITE` | Corrective-RAG answer check / sub-question decomposition / follow-up rewrite | `1` / `0` / `1` |
+| `RAG_CRAG_MAX_TOKENS` / `RAG_CRAG_CONTEXT_CHARS` | CRAG check budget (the fast model reasons first) / excerpt characters it sees | `1024` / `12000` |
+| `RERANKER_MODEL_DIR` / `RERANKER_THREADS` | ONNX cross-encoder location (set in the image) / onnxruntime threads | `/opt/models/reranker` / `2` |
+| `DOC_ANSWER_MAX_TOKENS` | Token budget for a document answer or comparison (min 512) | `2048` |
+| `RAG_BM25_TTL` | Seconds before the BM25 keyword index is rebuilt (picks up other replicas' uploads) | `300` |
+
+## Agents
+
+| Variable | Description | Default |
+|---|---|---|
+| `AGENT_LATENCY_BUDGET` | A **pre-flight check**, not a deadline: the orchestrator refuses to start a step that cannot finish inside it | — |
+| `AGENT_STEP_TIMEOUT` | Per-level timeout for `@team` steps. Applied per level, not per future — see finding 21 in [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | — |
+| `AGENT_CRITIQUE` | Run the critic on answers | — |
+| `MCP_SERVER_URL` | MCP agent server base URL (SSE) | `http://mcp-server:8001/sse` (k8s: `http://llama-agent-mcp-server-service:8001/sse`) |
+
+The full agent list — token budgets per specialist, handoff sizes, cache TTLs — is
+in [`.env.example`](../.env.example), which documents 128 variables with the file
+that reads each one.
+
+## Observability
+
+| Variable | Description | Default |
+|---|---|---|
+| `METRICS_ALLOW_PROXIED` | `1` = serve `/metrics` even through a proxy (off: proxied requests get 404) | `0` |
+| `SSL_CN` | Common name for the auto-generated self-signed Nginx cert | `localhost` |
+
+## Cloud / deploy flags
+
+Read by `./k8s/deploy.sh`. All default **off** so the local lab works without extra
+operators. See [`CLOUD_HARDENING.md`](CLOUD_HARDENING.md).
+
+| Variable | Description | Default |
+|---|---|---|
+| `CERT_MANAGER` / `ESO_ENABLED` / `OIDC_ENABLED` / `NETWORK_POLICY` | Opt-in operators and policies | `false` |
+| `OIDC_ISSUER_URL` / `OAUTH_CLIENT_ID` / `OAUTH_CLIENT_SECRET` | **(Cloud point 2)** OIDC IdP config for oauth2-proxy SSO, in `oauth2-proxy-secret` | unset |
+
+---
+
+## What is NOT read by the app
+
+Three names in `.env.example` configure the **Postgres container**, not the application.
+Setting them does not point the app at a different database — only `DATABASE_URL` does.
+
+| Variable | Read by | Note |
+|---|---|---|
+| `POSTGRES_DB` | `docker-compose.yml` postgres service | the app builds its URL from `DATABASE_URL` |
+| `POSTGRES_USER` | `docker-compose.yml` postgres service | same |
+| `POSTGRES_PORT` | **nothing** | removed from `.env.example`; the app takes the port from `DATABASE_URL` |
+
+This distinction was invisible until 2026-12-13: all three were commented
+`read in: app.py`, and `app.py` had been deleted months earlier with the Streamlit UI.

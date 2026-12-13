@@ -17,7 +17,18 @@ pytest tests/ -v -m "not mcp" --tb=short -p no:phoenix \
   --cov=. --cov-report=term --cov-fail-under=85
 ```
 
-Expected, as of this audit: **1267 passed, 6 skipped, 0 xfailed**, `TOTAL` 89%.
+Expected: **1300 passed, 7 skipped, 0 xfailed**, `TOTAL` 89%.
+
+**Why 1300 and not the 1267 quoted in older documents.** 1267 was measured on
+2026-11-15 (see `CHANGELOG.md`). Three commits since then added tests, and the
+arithmetic reconciles exactly: **+17** `tests/test_eval_floors.py` (2026-11-26),
+**+14** `tests/test_critic_golden.py` (2026-12-10), **+3**
+`tests/test_dockerignore.py` (2026-12-13) = **+34** → 1301, and one of the 1301 is
+skipped in this sandbox. **7 skipped locally, 6 in CI:** CI downloads the ONNX
+reranker model and this sandbox does not, so one `test_reranker_onnx.py` case that
+CI runs is skipped here. The critic golden test skips in both, because
+`evals/golden/critic_verdicts.json` is deliberately not committed — regenerating it
+costs quota.
 
 (The xfail was the refresh-token rotation. It was `strict=True`, so it XPASSed the
 moment the fix landed and forced the change; it is a real test now.)

@@ -135,3 +135,31 @@ used by nearly every integration test, defined at line 45.
 `nginx/` (SSL + proxy), `prometheus/` (scrape + alert rules), `grafana/`
 (provisioned dashboards), `loki/`, `promtail/`. `k8s/` holds the Kubernetes
 manifests and is **out of scope for this audit**, by the owner's decision.
+
+---
+
+## The 13 Compose services
+
+Moved here from the README, 2026-12-13. `docker-compose.yml` defines these; the
+"Port" column is what is published to the host, and **anything not listed as
+public is reachable only on the Compose network.**
+
+| Container | Service | Purpose | Port |
+|---|---|---|---|
+| `llama-agent-db` | `postgres` | PostgreSQL 15 | internal |
+| `llama-agent-redis` | `redis` | Caching + WebSocket pub/sub + shared fact store | internal |
+| `llama-agent-chromadb` | `chromadb` | Shared ChromaDB vector store (all API replicas) | internal |
+| `llama-agent-api` | `api` | FastAPI REST + WebSocket + SSE chat | **8000** |
+| `llama-agent-mcp` | `mcp-server` | MCP agent server (SSE, 5 agents) | internal |
+| `llama-agent-frontend` | `frontend` | Next.js 16 UI | **3001** |
+| `llama-agent-nginx` | `nginx` | SSL + load balancer + security headers | **80, 443** |
+| `llama-agent-prometheus` | `prometheus` | Metrics collection + alert rules | 127.0.0.1:9090 |
+| `llama-agent-grafana` | `grafana` | Monitoring dashboards | 127.0.0.1:3002 |
+| `llama-agent-loki` | `loki` | Log aggregation | internal |
+| `llama-agent-promtail` | `promtail` | Log shipping → Loki | internal |
+| `llama-agent-node-exporter` | `node-exporter` | System metrics | internal |
+| `llama-agent-phoenix` | `phoenix` | LLM observability (Arize Phoenix) | 127.0.0.1:6006 |
+
+**The three monitoring UIs are bound to `127.0.0.1`, not `0.0.0.0`** — that is the
+"secure-by-default" claim in the security table. They are not exposed to the network
+by the committed config.

@@ -241,6 +241,38 @@ config rather than the picture:
   `least_conn` with a single uncommented server (`nginx.conf:66-76`) — the replica
   lines are commented out, so no balancing is happening today.
 
+### Shared state (multi-replica safe)
+
+*Moved out of the README, 2026-12-13. The API runs 2+ replicas, so any state inside
+one container is invisible to the others.*
+
+The API runs **2+ replicas** behind a load balancer, so any state that lives
+only inside one container would be invisible to the others. Two stores are
+therefore backed by shared infrastructure:
+
+| State | Shared backend | Fallback (single-replica / degraded) |
+|-------|---------------|--------------------------------------|
+| **Facts** (`remember` / `recall` / `show facts`) | **Redis** (`REDIS_URL`) — one hash `llama:facts` every replica reads/writes | pod-local JSON file (`memory/fact_memory.json`) when Redis is unreachable |
+| **Vector index** (document `search` / `list documents`) | **ChromaDB server** (`CHROMA_SERVER_URL`) — one index shared by every replica | pod-local ChromaDB (`PersistentClient`) when the server is unreachable |
+
+- `FactMemory` (`modules/memory.py`) connects to Redis on startup; if
+  `REDIS_URL` is unset or down it transparently falls back to the JSON file,
+  so local dev and the test suite (no Redis) are unaffected.
+- `get_vector_store()` (`modules/vector_store.py`) uses `chromadb.HttpClient`
+  when `CHROMA_SERVER_URL` is set, otherwise a local `PersistentClient`.
+- The ReAct agent's document/fact tools are rebound at API startup to the
+  same shared instances, so the agent and the REST API never diverge.
+
+**Kubernetes:** a `chromadb` Deployment + Service (`k8s/chromadb.yaml`) is
+deployed and `CHROMA_SERVER_URL=http://chromadb-service:8000` is set in
+`k8s/api.yaml`. **Docker Compose:** a `chromadb` service is included and
+`CHROMA_SERVER_URL=http://chromadb:8000` is wired into the `api` service.
+Both keep ChromaDB cluster-internal (no published host port).
+
+---
+
+---
+
 ## Security Layers
 
 ```
@@ -388,6 +420,47 @@ Two things this diagram does not say, both verified against the code:
   dies, every replica loses its data tier at once. The App tier is horizontally
   scalable; the database tier is still a single point of failure, and this diagram
   shows it that way deliberately.
+
+---
+
+### Why these choices (the reasoning behind the build)
+
+*Moved out of the README, 2026-12-13. These are choices, not accidents — each has a
+trade-off attached.*
+
+| Decision | Why | Trade-off |
+|---|---|---|
+| Stay on the Groq **free tier**, add an LLM guard | Shows rate-limit engineering instead of paying it away | Slower answers under load (waits), team mode can run out of quota |
+| Two models: `qwen/qwen3.8-27b` (agents), `openai/gpt-oss-20b` (routing, checks, judge, fallback) | Strong model where quality matters, cheap model for small calls | The fast model is a reasoning model, so small token budgets come back empty (bugs 7, 9) |
+| ONNX reranker, **no PyTorch** | ~23 MB model on libraries chromadb already ships; small image | About 1 s extra per query on CPU |
+| Rule-based figure check **and** an LLM judge | Each catches what the other misses ([findings](docs/EVAL_FINDINGS.md)) | Number checks can't tell a true figure from a wrong one in a bad source |
+| Strict semantic cache | A missed hit costs tokens; a wrong hit is a wrong answer | Fewer cache hits |
+| Features off until measured (contextual summaries, query decomposition) | No claims without numbers | Possible gains left on the table |
+| Prometheus scrapes **each pod** (headless Service, DNS discovery) | Load-balanced scraping corrupted every API panel | One more Service |
+| Immutable `:<git sha>` images rendered by `k8s/apply-app.sh` | One rollout per deploy; `kubectl rollout undo` works | — |
+| Nightly, not per-PR, for the 60-case eval | 120+ real model calls cannot gate a pull request; the diff between runs is where the signal is | A regression is found within a day, not within a PR |
+
+---
+
+---
+
+### Tech stack
+
+*Moved out of the README, 2026-12-13.*
+
+| Layer | Technology |
+|-------|-----------|
+| **Frontend** | Next.js 16 |
+| **Backend** | FastAPI, Python 3.11, asyncpg |
+| **Database** | PostgreSQL 15, Redis 7, ChromaDB |
+| **AI/ML** | Groq (`qwen/qwen3.8-27b` strong, `openai/gpt-oss-20b` fast), LlamaIndex, onnxruntime (reranker) |
+| **Agents** | 5 specialized agents (Research, Coder, Writer, Planner, Analyzer) via MCP/SSE |
+| **Observability** | Phoenix (Arize), OpenTelemetry, OpenInference |
+| **Monitoring** | Prometheus, Grafana, Loki, Promtail, node-exporter |
+| **Infrastructure** | Docker Compose (13 services), Nginx, Kubernetes (k8s/) |
+| **Security** | JWT, Docker secrets, rate limiting, brute-force lockout, CSRF, CSP headers, audit logging |
+
+---
 
 ---
 

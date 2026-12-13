@@ -1333,6 +1333,70 @@ Full write-up: `docs/DRIFT_FINDING.md`. Reproduce:
 
 ---
 
+---
+
+## What measuring found — the ten findings behind the numbers
+
+*Moved out of the README, 2026-12-13. These ten changed something in the code or in
+the measuring tool itself. Items 1–8 are from the 30-case run (2026-10-25); items 9–10
+from the 60-case nightly. Provenance is stated per item, because the two suites are
+not interchangeable.*
+
+
+
+Items 1–8 are from the **30-case run** (2026-10-25); items 9–10 are from the 60-case
+nightly. Provenance is stated per item, because the two suites are not interchangeable.
+
+1. **The judge misses invented numbers; the rule check catches them.** In the 30-case run
+   all 4 failures were grounding failures: figures that appear in no source. The judge
+   scored them high and flagged fabrication on only one:
+
+   | Failed case | Judge | Figures found in the sources |
+   |---|---|---|
+   | `plan-mvp` (banking app plan) | 5.0 | 10/17 |
+   | `team-library-api` | 4.25 | 2/9 |
+   | `team-jaipur` (trip budget in INR) | 4.5, fabrication flagged | 33/55 |
+   | `team-ev-india` (market analysis) | 5.0 | 10/18 |
+
+   Plans and budgets invite made-up prices and timelines. They were not hidden with a
+   prompt patch. Note what happened next: the grounding check was *too* eager here —
+   `plan-mvp`, `team-library-api` and `team-jaipur` are exactly the three cases the
+   `needs_sources` fix (finding 19) stopped failing, and `team-ev-india` is the one that
+   still is. So this table is the before-picture of a measurement bug, and the honest
+   reading of it is the one below.
+2. **The rule check misses things too.** `news-f1` named the right winner but the wrong date
+   (18 Oct instead of 11 Oct), copied from an Instagram reel in the search results. Grounding
+   passed 4/4, because the number *was* in a source; being in a source doesn't make it true.
+   The judge caught it. `news-markets` had 35/40 figures found (above the 70% bar); the judge
+   caught an unsupported "fell for four consecutive sessions". You need both checks.
+3. **Research answers carry small unsupported details.** The judge flagged fabrication in
+   4 of 7 research answers that still passed overall (for example, calling a PHP flaw
+   "remote code execution" when the sources didn't say so). This is the weakest spot,
+   reported as a limit.
+4. **Tool misuse.** In `compare-dbs` the agent called `read_uploaded_document("capsquery.com")`
+   (a website, not an upload), got "not found", and still cited capsquery. It passed at 3.75.
+5. **Most research time is free-tier waiting.** In the 4 slowest research cases the LLM guard
+   waited 35 – 50 s of the 46 – 72 s total for token capacity (7,000 input tokens/min on the
+   strong model). With no wait (`news-date-headline`) a research answer took 3.2 s.
+6. **The eval found a crash.** Team steps died with
+   `APIError: Tool choice is none, but model called a tool`. Fixed in v3.5.2:
+   `team-todo-landing` went from 3.5 to 5.0 and `team-cafe` from 1.25 to 5.0.
+7. **The eval graded its own error messages.** A failed judge call counted as a pass (fixed in
+   v3.4.9), and the app's rate-limit notice was graded 1.0 and counted as "fabrication"
+   (fixed in v3.5.2). Both now show as **not graded**.
+8. **Team mode is expensive on the free tier:** 18k – 49k input tokens and 84 – 247 s per
+   case, because each tool round resends the earlier tool results.
+9. **The two graders disagreeing is itself the finding.** In the 60-case nightly, 12 of the
+   15 failures failed a *deterministic check only* while the judge scored the suite 4.43/5.
+   Instead of picking a favourite, the disagreement was audited: **4 were the grader's
+   fault** (findings 19–20), 8 were real. A single pass-rate number hides this, which is why
+   the report keeps the tiers separate and why "not graded" is a distinct outcome.
+10. **The tail, not the average.** p50 was 3.0 s; p95 was 99.3 s. One case took 309 s because
+    of a per-future timeout (finding 21). Reporting the mean would have described this suite
+    as "about 3 s per answer" and been wrong by two orders of magnitude at the tail.
+
+---
+
 # Findings F106–F143 (moved from `diagrams/`)
 
 These 23 findings were recorded inside the session reference files in
