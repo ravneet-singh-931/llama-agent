@@ -25,7 +25,7 @@ how a specific answer should look.
 ## Dataset
 
 `dataset.jsonl` has **60 cases in 9 categories** (it started at 30 and doubled —
-see the README's [Agent eval section](../README.md#agent-eval-30-60-cases) for what
+see the README's [Agent eval section](../README.md#agent-eval--60-cases-nightly) for what
 changed and why the pass rate moved):
 
 | Category | Cases |
