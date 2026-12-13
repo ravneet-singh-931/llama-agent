@@ -91,8 +91,9 @@ psql "postgresql://neondb_owner:...@ep-....neon.tech/neondb?sslmode=require" -c 
 This is the long one. Everything else is shorter.
 
 1. **render.com**, sign up with GitHub, connect the `llama-agent` repository.
-2. **New → Blueprint**, pick the repo. Render reads `deploy/paas/render.yaml` and
-   shows two services: `llama-agent-api` and `llama-agent-mcp`.
+2. **New → Blueprint**, pick the repo. Render reads `render.yaml` **from the
+   repository root** and shows two services: `llama-agent-api` and `llama-agent-mcp`.
+   (It must be at the root - Render does not look inside subdirectories for it.)
 3. It asks for every `sync: false` variable. Paste from step 1 and 2, plus
    `GROQ_API_KEY`.
 4. Deploy. First build takes **10-15 minutes** (it downloads the ONNX reranker).

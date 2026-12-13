@@ -102,7 +102,7 @@ either accept it or pay $7 a month.
 
 | File | Holds |
 |---|---|
-| [`render.yaml`](render.yaml) | API + MCP service definitions (a blueprint, not yet applied) |
+| [`../../render.yaml`](../../render.yaml) | API + MCP service definitions. It lives at the **repository root** because Render only reads `/render.yaml` from there |
 | [`../../frontend/vercel.json`](../../frontend/vercel.json) | frontend build and routing. It lives in `frontend/` because Vercel must be pointed at that directory - there is no `package.json` at the repository root |
 | [`prometheus.cloud.yml`](prometheus.cloud.yml) | scrape config with public URLs, for step 7 |
 | [`env.paas.example`](env.paas.example) | every variable, annotated with which step fills it |
