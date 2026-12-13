@@ -442,7 +442,19 @@ jobs:
     defaults:
       run:
         shell: bash
-    if: github.ref == 'refs/heads/main'
+    # PARKED. Kubernetes is not in use yet. Reversing this needs no YAML edit:
+    # set the repository variable ENABLE_DEPLOY to 'true'. Every manifest in
+    # k8s/ and every step below are left exactly as they were, so this is a
+    # deploy that is switched off, not one that was deleted and would have to
+    # be rebuilt from memory.
+    #
+    # Why a repository variable and not `if: false`: a bare false reports
+    # "skipped" forever with nothing to read and no way to flip it. The
+    # variable is visible in Settings > Variables, and it names the reason.
+    #
+    # The right-hand half of the condition is the original gate, unchanged:
+    # both jobs only ever ran on main, and that must still hold when re-enabled.
+    if: vars.ENABLE_DEPLOY == 'true' && github.ref == 'refs/heads/main'
     environment: staging
 
     steps:
@@ -569,7 +581,12 @@ jobs:
     defaults:
       run:
         shell: bash
-    if: github.ref == 'refs/heads/main'
+    # PARKED with deploy-staging, same switch. These two jobs apply the same
+    # 20 manifests to the same namespace on the same cluster - production is a
+    # second copy of staging, not a promotion of it. Both are left untouched so
+    # the real difference can be designed when the cluster exists, instead of
+    # being guessed at now and baked in wrong.
+    if: vars.ENABLE_DEPLOY == 'true' && github.ref == 'refs/heads/main'
     environment: production
 
     steps:
