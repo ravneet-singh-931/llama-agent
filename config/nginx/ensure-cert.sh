@@ -2,7 +2,10 @@
 # Runs from /docker-entrypoint.d/ before nginx starts.
 # - If real certs are mounted at /etc/nginx/ssl-provided, use them.
 # - Otherwise generate a self-signed cert so a fresh `docker compose up`
-#   works without running config/nginx/generate-ssl.sh first.
+#   works with no manual step. This replaced config/nginx/generate-ssl.sh,
+#   which nobody ran and which is now deleted: the image could not start
+#   without a certificate, and a script you had to remember to run first is
+#   not a fix for that.
 set -e
 SSL_DIR=/etc/nginx/ssl
 SRC=/etc/nginx/ssl-provided
