@@ -509,7 +509,7 @@
     {
       "type": "timeseries",
       "title": "LLM spend (USD, cumulative)",
-      "description": "Estimated spend at Groq list prices, accumulated per model. The reason this is a counter and not a gauge: the question is 'what have we spent', not 'what are we spending per second'.",
+      "description": "Estimated spend at Groq list prices, accumulated per model. Reads 0 until the first LLM call is recorded - which is the true answer, not a broken panel. Zero here is also what a dead scrape looks like, so treat every panel going blank at once, not this one, as the scrape being down.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -526,7 +526,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (model) (llama_agent_llm_cost_usd_total)",
+          "expr": "(sum by (model) (llama_agent_llm_cost_usd_total)) or vector(0)",
           "refId": "A",
           "editorMode": "code",
           "range": true,
@@ -562,7 +562,7 @@
     {
       "type": "timeseries",
       "title": "LLM tokens",
-      "description": "Input vs output tokens per second. Output dominates cost per token; a widening input band means context is growing, which is what the compaction guard exists to stop.",
+      "description": "Input vs output tokens per second. Reads 0 until the first LLM call streams a usage block - Groq reports usage on the final chunk. Output dominates cost per token; a widening input band means context is growing, which is what the compaction guard exists to stop.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -579,7 +579,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (kind) (rate(llama_agent_llm_tokens_total[5m]))",
+          "expr": "(sum by (kind) (rate(llama_agent_llm_tokens_total[5m]))) or vector(0)",
           "refId": "A",
           "editorMode": "code",
           "range": true,
@@ -668,7 +668,7 @@
     {
       "type": "timeseries",
       "title": "Grounding & citation quality",
-      "description": "Application-level correctness, not infrastructure health: figures in answers that could not be matched to a tool result, and citations that pointed at the wrong excerpt. These are the metrics that make this an LLMOps dashboard rather than a generic API dashboard.",
+      "description": "Application-level correctness, not infrastructure health: figures in answers that could not be matched to a tool result, and citations that pointed at the wrong excerpt. Reads 0 until a document/RAG answer has been checked - zero claims checked is not the same as zero claims wrong, which is why the panel says so in its description.",
       "gridPos": {
         "h": 8,
         "w": 16,
@@ -685,7 +685,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (result) (rate(llama_agent_grounding_claims_total[30m]))",
+          "expr": "(sum by (result) (rate(llama_agent_grounding_claims_total[30m]))) or vector(0)",
           "refId": "A",
           "editorMode": "code",
           "range": true,
@@ -696,7 +696,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (kind) (rate(llama_agent_citation_failures_total[30m]))",
+          "expr": "(sum by (kind) (rate(llama_agent_citation_failures_total[30m]))) or vector(0)",
           "refId": "B",
           "editorMode": "code",
           "range": true,
