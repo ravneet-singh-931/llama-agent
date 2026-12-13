@@ -16,7 +16,7 @@ export function Footer() {
             Sign In
           </Link>
           <a
-            href="https://github.com/ravneet-png/llama-agent"
+            href="https://github.com/ravneet-singh-931/llama-agent"
             target="_blank"
             rel="noopener noreferrer"
             className="transition-colors hover:text-foreground"

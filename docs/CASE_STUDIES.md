@@ -211,8 +211,9 @@ answer** — and the only defence is measuring the thing twice.
 8. [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md) — runnable commands, live cluster, and
    a re-audit that corrected one of its own claims.
 
-The README's [bugs table](../README.md#-bugs-found-and-fixed) is the flat list of all 39
-findings across every part, with the fix and the proof for each.
+The [bugs table](BUGS_FOUND.md) is the flat list of all 44 bugs across every part, with the
+fix and the proof for each. (It said 39 before 2026-12-13; the table itself has 44 rows,
+numbered 1-44 with none missing.)
 
 ---
 

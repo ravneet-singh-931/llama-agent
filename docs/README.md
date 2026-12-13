@@ -19,7 +19,7 @@ passes, or by a quoted command output - not by sabotage.
 This page is the map. Start at the table, then open the one document that
 interests you. You do not need to read them in order.
 
-**30 documents, 10,951 lines** — 27 in `docs/` and 3 in `docs/notes/`. The counts
+**31 documents, 11,054 lines** — 28 in `docs/` and 3 in `docs/notes/`. The counts
 below are counted from the files, not remembered.
 
 ---
@@ -30,7 +30,7 @@ These record something that was wrong, what it cost, and what changed.
 
 | Document | Lines | Holds | Status |
 |---|---:|---|---|
-| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | 1,439 | **20 findings** (numbered 1–15, 17–21) + 23 table rows from `diagrams/`. The measuring stick: 60 cases, judges, grounding, regression detection | ✅ |
+| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | 1,451 | **20 findings** (numbered 1–15, 17–21) + 23 table rows from `diagrams/`. The measuring stick: 60 cases, judges, grounding, regression detection | ✅ |
 | [`SECURITY_FINDINGS.md`](SECURITY_FINDINGS.md) | 847 | **S1–S9.** Auth, CORS, containment, PII, refresh-token rotation. S9 lists six open findings, recorded not fixed | ✅ 8 fixed, S9 open |
 | [`COVERAGE_API.md`](COVERAGE_API.md) | 1,237 | Measured `api.py` coverage: 46% → **74%**. Line by line, not estimated | ✅ |
 | [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | 579 | The five agents, the critic, the orchestrator. 6 prose findings + **97 table rows** | ✅ 4 open, reasoned |
@@ -81,6 +81,7 @@ anything about the application.
 | Document | Lines | Holds |
 |---|---:|---|
 | [`FILE_MAP.md`](FILE_MAP.md) | 165 | **All 39 modules, the frontend routes, all 70 test modules, `config/`** — what each file is for |
+| [`BUGS_FOUND.md`](BUGS_FOUND.md) | 79 | **All 44 bugs found and fixed** — symptom, root cause, fix and proof for each; moved out of the README 2026-12-13 |
 | [`REQUEST_FLOW.md`](REQUEST_FLOW.md) | 146 | One `POST /chat`, step by step through real line numbers |
 | [`RUNNING_TESTS.md`](RUNNING_TESTS.md) | 130 | The CI command, why each flag exists, and the traps that cost real time |
 | [`ENVIRONMENT.md`](ENVIRONMENT.md) | 103 | **Every environment variable** — required, storage, models, auth, RAG, agents, observability, deploy flags — plus the ones that look like settings but are not read by the app |
@@ -139,7 +140,7 @@ denominator:
 | Claim | Was | Is | Why it drifted |
 |---|---|---|---|
 | Test modules | 62 | **70** | the audit added tests and nobody updated the map |
-| Test results | 1251 passed, 1 xfailed | **1267 passed, 0 xfailed** | the xfail was `strict`, so it XPASSed the moment the fix landed |
+| Test results | 1251 passed, 1 xfailed | **1300 passed, 7 skipped** | 1267 on 2026-11-15, then +34 tests in three commits; re-measured 2026-12-13 |
 | `AGENT_FINDINGS` size | "5 fixed, 4 open" | **6 prose + 97 rows** | 130 findings were moved in from `diagrams/` |
 
 ### The counting rule, stated once

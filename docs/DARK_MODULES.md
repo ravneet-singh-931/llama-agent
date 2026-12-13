@@ -56,7 +56,7 @@ is a live export). Tests excluded on both sides.
 
 | Module | Lines | Public | Live | **Dead** |
 |---|---|---|---|---|
-| `database_improvements` | 678 | 6 | 1 | **5** |
+| `database_improvements` | 678 → **104** (see addendum) | 6 | 1 | **5** |
 | `websocket` | 417 | 7 | 2 | **5** |
 | `cicd_improvements` | 383 | 3 | 1 | **2** |
 | `web_tools` | 335 | 1 | 1 | 0 |
@@ -110,7 +110,7 @@ The one live export is `db_health_check`, a module-level `DatabaseHealthCheck()`
 singleton, used by a `/health` route that deliberately builds its own short-lived
 psycopg2 connection because the app's ORM is asyncpg.
 
-**So 546 of 678 lines are code the application never calls** — the five dead
+**So 546 of 678 lines are code the application never calls** *(as measured at audit time, 2026-11-13 — the 546 are since deleted; the file is now 104 lines)* — the five dead
 classes measure 168 + 156 + 76 + 53 = 453 lines, plus 93 for
 `create_initial_migrations`. Only `DatabaseHealthCheck` (69 lines) is live. It is not broken
 and it is not unreachable-by-accident: it is a generic "database improvements"
@@ -177,7 +177,7 @@ code changed my answer, and it is the third option for almost all of it.
 
 **Do not delete it in this PR.** Reasons, stated because the instinct is to delete:
 
-1. **Deleting 546 lines of `database_improvements` is a code change, not a triage.**
+1. **Deleting 546 lines of `database_improvements` is a code change, not a triage.** *(Done 2026-11-13 in `713e9e8`; see the addendum at the end.)*
    It changes nothing at runtime (the code is already unreachable) but it is 660
    lines removed from a repository whose whole story is "we measure, then change."
    Removing it inside a documentation commit is exactly the kind of silent scope
