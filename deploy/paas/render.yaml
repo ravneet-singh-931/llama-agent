@@ -14,7 +14,7 @@ services:
     name: llama-agent-api
     runtime: docker
     plan: free
-    region: oregon
+    region: virginia   # matches the Neon project (AWS us-east-1). Change both if you move.
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /health
@@ -73,7 +73,7 @@ services:
     name: llama-agent-mcp
     runtime: docker
     plan: free
-    region: oregon
+    region: virginia   # matches the Neon project (AWS us-east-1). Change both if you move.
     dockerfilePath: ./Dockerfile
     dockerContext: .
     autoDeploy: true

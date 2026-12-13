@@ -12,27 +12,58 @@ does not pass, stop and fix it there; later steps assume it.
 ## Step 1 - Neon (Postgres)
 
 1. Go to **neon.tech**, sign up with GitHub. No card.
-2. **Create project**: name `llama-agent`, Postgres 16, region closest to you.
-3. The dashboard shows a **Connection string**. Copy it. It looks like:
+2. **Create project**: name `llama-agent`, Postgres 16, region **closest to you**.
+   Note which region: the Render service in step 3 must use the matching one.
+3. Open **Connect** (top-left green button). You get a dialog like this:
 
    ```
-   postgresql://neondb_owner:AbC123@ep-cool-name-12345.us-east-2.aws.neon.tech/neondb?sslmode=require
+   Branch            production
+   Compute           Primary  [Active]
+   Database          neondb
+   Role              neondb_owner
+   [ ON ]  Connection pooling          <-- TURN THIS OFF
+   postgresql://neondb_owner:***@ep-bold-truth-amymidkz-pooler.c-5.us-east-1.../neondb?sslmode=require&channel_binding=require
    ```
 
-4. **Note the password** - it is the part between `:` and `@`.
+4. **Turn "Connection pooling" OFF.** With it on, the host contains `-pooler`, which
+   is PgBouncer in transaction mode. `asyncpg` uses prepared statements and PgBouncer
+   reuses backend connections, so you get
+   `prepared statement "__asyncpg_stmt_x__" already exists` - intermittently, under
+   load, long after the deploy looked fine. The application sets no
+   `statement_cache_size`, so it cannot work around this.
 
-**Check:** from your own machine:
+5. Click **Copy snippet**. It is `postgresql://...` and carries the password.
+
+6. **Three edits are mandatory.** Each one fails on its own, and two fail quietly:
+
+   | Edit | From | To | Why |
+   |---|---|---|---|
+   | scheme | `postgresql://` | `postgresql+asyncpg://` | the app builds an async engine; nothing rewrites the scheme |
+   | query | `?sslmode=require&channel_binding=require` | `?ssl=require` | `asyncpg==0.31.0` rejects **both** `sslmode` and `channel_binding` with `TypeError: connect() got an unexpected keyword argument` |
+   | host | `...-pooler.c-5...` | `...c-5...` (no `-pooler`) | see step 4 |
+
+   Result:
+
+   ```
+   postgresql+asyncpg://neondb_owner:PASSWORD@ep-bold-truth-amymidkz.c-5.us-east-1.aws.neon.tech/neondb?ssl=require
+   ```
+
+7. **Do not set `POSTGRES_PASSWORD` alongside it.** `modules/secrets.py:74`
+   overwrites the password already in the URL whenever that variable is non-empty.
+   With no secret file on a PaaS, the URL must be the only source of truth.
+
+**Check:** no `psql` needed. In the Neon left sidebar open **SQL Editor**, run
+`select 1;`, and confirm one row comes back with `1` in it.
+
+If you do have `psql`, the same check from a terminal:
 
 ```bash
-psql "postgresql://neondb_owner:AbC123@ep-...neon.tech/neondb?sslmode=require" -c "select 1;"
+psql "postgresql://neondb_owner:...@ep-....neon.tech/neondb?sslmode=require" -c "select 1;"
 ```
 
-`?column? = 1` means green.
-
-> **Why this matters:** the app splits the URL and injects the password itself
-> (`modules/database.py`). If the password in the URL and `POSTGRES_PASSWORD`
-> disagree later, every query fails with an authentication error that looks like a
-> network problem.
+> **Free tier note:** Neon scales to zero after ~5 minutes idle, and Render's free
+> instances sleep after 15. Stacked, the first request of the day can take 60 s.
+> That is two sleeps, not a fault.
 
 ---
 
