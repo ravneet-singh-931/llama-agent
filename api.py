@@ -690,7 +690,24 @@ async def lifespan(app: FastAPI):
     # FastAPI instrumentor, so it must be applied explicitly.
     try:
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-        FastAPIInstrumentor.instrument_app(app)
+
+        # Three sources of span noise, all suppressed here rather than filtered
+        # in the Phoenix UI afterwards - the phone-book of /health traces would
+        # otherwise replace the chat spans on a 512 MB instance:
+        #
+        #   excluded_urls  - Render probes /health every 5 s. That is ~17k spans
+        #                    a day of nothing, and with 7-day retention it fills
+        #                    the SQLite file the real traces live in.
+        #   exclude_spans  - the ASGI middleware emits "http receive" and
+        #                    "http send" child spans per request. For streaming
+        #                    chat they appear once per chunk, which is what turns
+        #                    one conversation into a wall of identical rows.
+        #                    They carry no information the parent span lacks.
+        FastAPIInstrumentor.instrument_app(
+            app,
+            excluded_urls="health,metrics",
+            exclude_spans=["send", "receive"],
+        )
         # CRITICAL: uvicorn invokes the app with a `lifespan` ASGI scope BEFORE
         # the lifespan body runs, which makes Starlette build AND cache the
         # middleware stack (without the OTel middleware) ahead of time.
