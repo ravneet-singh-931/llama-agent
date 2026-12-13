@@ -31,24 +31,27 @@ jobs:
   # JOB 1: MATRIX TESTING
   # ============================================================
   test:
-    name: "\U0001F9EA Test (Python ${{ matrix.python-version }})"
+    name: "\U0001F9EA Test (Python 3.11)"
     runs-on: ubuntu-latest
     # Measured: 5.0 min measured; 20 leaves room for a slow pip install and a cold reranker download.
     # Without this the job inherits GitHub's 360-minute default.
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ['3.11']
+    # Was a matrix with exactly one entry: ['3.11']. A one-row matrix is a
+    # constant with extra ceremony - it cannot produce a second job, and the
+    # "fail-fast: false" beside it was dead too, since there is no second leg to
+    # fail fast on. The version is stated once, here. If 3.12 is added later,
+    # restore the matrix and the condition that skips the coverage upload.
+    env:
+      PYTHON_VERSION: '3.11'
 
     steps:
       - name: "\U0001F4E5 Checkout code"
         uses: actions/checkout@v4
 
-      - name: "\U0001F40D Set up Python ${{ matrix.python-version }}"
+      - name: "\U0001F40D Set up Python ${{ env.PYTHON_VERSION }}"
         uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
 
       - name: "\U0001F4E6 Install dependencies"
@@ -139,7 +142,7 @@ jobs:
         run: python -m evals.run --selftest
 
       - name: "\U0001F4CA Upload coverage"
-        if: matrix.python-version == '3.11'
+        if: env.PYTHON_VERSION == '3.11'
         uses: codecov/codecov-action@v4
         with:
           file: ./coverage.xml
@@ -212,11 +215,16 @@ jobs:
 
       - name: "\U0001F50D Audit frontend dependencies (npm audit)"
         working-directory: frontend
-        continue-on-error: true
+        # Hard gate on HIGH and CRITICAL only. It used to be continue-on-error,
+        # so it reported advisories that could never stop a merge - a scan whose
+        # result is ignored is report-shaped decoration.
+        #
+        # --audit-level=high means a moderate or low advisory is printed but does
+        # not fail the build, which is the line this repository draws elsewhere
+        # too. If an unfixable HIGH turns up, the fix is an explicit entry here
+        # with the reason, not flipping this back off.
         run: |
           npm ci
-          # Report high+ severity advisories. Flip continue-on-error to false
-          # once existing advisories are triaged/upgraded to make it a hard gate.
           npm audit --audit-level=high
 
   # ============================================================
@@ -228,6 +236,13 @@ jobs:
     # Measured: 0.2 min measured; gitleaks downloads its binary and can stall on a redirect.
     # Without this the job inherits GitHub's 360-minute default.
     timeout-minutes: 10
+    # contents: read for the checkout and the commit history scan.
+    # pull-requests: read so the action can read the PR when one triggered this.
+    # Deliberately no issues: write or pull-requests: write: gitleaks-action
+    # only comments when a token with write access is present, and this repo
+    # does not want a comment on every push. A finding fails the job instead,
+    # which is the gate. Adding write access here would turn a red job into a
+    # quiet comment.
     permissions:
       contents: read
       pull-requests: read
@@ -392,10 +407,15 @@ jobs:
       - name: "\U0001F433 Set up Docker Buildx"
         uses: docker/setup-buildx-action@v3
 
+      # No continue-on-error. It was there so a repository without DockerHub
+      # secrets still went green - but the next step is `push: ${{
+      # secrets.DOCKER_USERNAME != '' }}`, which is already false in that case,
+      # so the build runs without pushing. The only thing continue-on-error
+      # added was this: if the secrets exist and the login fails, the build
+      # succeeds, the push silently does not happen, and the pipeline is green.
       - name: "\U0001F510 Login to DockerHub"
         uses: docker/login-action@v3
-        if: success()
-        continue-on-error: true
+        if: ${{ secrets.DOCKER_USERNAME != '' }}
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
@@ -423,17 +443,22 @@ jobs:
       # The MCP agent server runs from the SAME code/Dockerfile but is
       # published under a separate repo tag (ravneet231/llama-agent-mcp-server)
       # referenced by k8s/mcp-server.yaml. Pin it to :v7 too.
-      - name: "Build and push MCP server image"
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          push: ${{ secrets.DOCKER_USERNAME != '' }}
-          tags: |
-            ravneet231/llama-agent-mcp-server:latest
-            ravneet231/llama-agent-mcp-server:v7
-            ravneet231/llama-agent-mcp-server:${{ github.sha }}
-          cache-from: type=local,src=/tmp/.buildx-cache
-          cache-to: type=local,dest=/tmp/.buildx-cache-new
+      # The MCP server is the same image as the API: same Dockerfile, same ".".
+      # Only the tag differs. k8s/apply-app.sh rewrites all three image names
+      # from the commit sha, so the tag must exist - the build must not. This
+      # step used to rebuild byte-identical layers under a second name.
+      - name: "Tag the MCP server image"
+        if: ${{ secrets.DOCKER_USERNAME != '' }}
+        run: |
+          set -euo pipefail
+          # Same three tags the old rebuild produced, so k8s/mcp-server.yaml's
+          # bootstrap ":v7" and any "kubectl apply" outside the script still
+          # resolve. A tag push is a manifest write, not a build.
+          for T in "${{ github.sha }}" latest v7; do
+            docker tag "${DOCKER_IMAGE}:${{ github.sha }}" \
+                       "ravneet231/llama-agent-mcp-server:${T}"
+            docker push "ravneet231/llama-agent-mcp-server:${T}"
+          done
 
       - name: "Build and push Frontend image"
         uses: docker/build-push-action@v5
