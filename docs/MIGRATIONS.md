@@ -118,7 +118,21 @@ this environment has. Two consequences:
    untested here. Before the first real production migration, run
    `alembic upgrade head` against a copy of the production database.
 
-**Not done: CI enforcement.** Nothing currently fails a pull request that changes
-a model without adding a migration. The check would be
+  **A bug that made all of the above academic in the shipped image.** `.dockerignore`
+  excluded `migrations/` while `alembic.ini` was copied in by `COPY . .`. In the
+  built image, `Config("alembic.ini")` named a `script_location` that was not
+  there, `upgrade head` raised, and `init_db()` caught it and fell back to
+  `create_all` with a warning. So the container started, migrated nothing, and
+  behaved exactly as it had before this work - in the only artifact that ships,
+  while every test passed, because the tests run from the repo where
+  `migrations/` exists.
+
+  Fixed by removing `migrations` from `.dockerignore`, and pinned by
+  `tests/test_dockerignore.py`, which reads both files and asserts that every
+  path `alembic.ini` and `init_db()` need survives the ignore rules. The test was
+  verified by sabotage: putting the line back fails it.
+
+  **Not done: CI enforcement.** Nothing currently fails a pull request that changes
+  a model without adding a migration. The check would be
 `alembic upgrade head && alembic check` against a scratch Postgres; it belongs
 with the Postgres service in CI, which does not exist yet.

@@ -1,17 +1,27 @@
 # CODEOWNERS
 # See https://docs.github.com/en/repositories/managing-your-repositorys-settings/about-code-owners
 
-# Default owners for the entire repository
+# Default owner for the entire repository. `*` covers anything not named below,
+# so this line alone would be sufficient; the rest is for readability and so a
+# reader can see the shape of the project.
 *       @ravneet-png
 
 # Backend (Python API, modules, agents)
 api.py                  @ravneet-png
-app.py                  @ravneet-png
 llama_agent1.py         @ravneet-png
 multi_agent.py          @ravneet-png
 mcp_agents_server.py    @ravneet-png
 modules/                @ravneet-png
 tests/                  @ravneet-png
+scripts/                @ravneet-png
+
+# Evals — nightly runs read these; a change here changes the numbers
+evals/                  @ravneet-png
+
+# Database schema and migrations. A bad migration changes production data, not
+# just code, so this is called out separately from `modules/`.
+alembic.ini             @ravneet-png
+migrations/             @ravneet-png
 
 # Frontend (Next.js)
 frontend/               @ravneet-png
@@ -20,11 +30,20 @@ frontend/               @ravneet-png
 docker-compose.yml      @ravneet-png
 Dockerfile              @ravneet-png
 Dockerfile.nginx        @ravneet-png
+.dockerignore           @ravneet-png
 k8s/                    @ravneet-png
+config/                 @ravneet-png
 .github/                @ravneet-png
+
+# Dependencies — a version bump here is a supply-chain change
+requirements.txt        @ravneet-png
+pyproject.toml          @ravneet-png
 
 # Documentation
 README.md               @ravneet-png
 ARCHITECTURE.md         @ravneet-png
-CONTRIBUTING.md         @ravneet-png
 API_DOCUMENTATION.md    @ravneet-png
+CONTRIBUTING.md         @ravneet-png
+SECURITY.md             @ravneet-png
+HOW_BUILT.md            @ravneet-png
+docs/                   @ravneet-png

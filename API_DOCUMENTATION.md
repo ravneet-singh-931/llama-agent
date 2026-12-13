@@ -71,6 +71,7 @@ Login is brute-force protected: 5 failures lock the account for 15 minutes (`429
 |---|---|---|---|
 | POST | `/chat` | optional | One-shot answer: `{response, timestamp, tools_used, response_time}` |
 | POST | `/chat/stream` | optional | Server-Sent Events stream (used by the frontend) |
+| GET | `/chat/options` | public | The DSA defaults (critic / reflection / parallel) so the UI toggles show what an **unset** toggle will do, plus which of them applies to single agents versus `@team` |
 
 Request body (`ChatRequest`):
 
