@@ -649,7 +649,13 @@ async def lifespan(app: FastAPI):
     # of the default SimpleSpanProcessor.
     try:
         from phoenix.otel import register as register_phoenix
-        register_phoenix(endpoint="http://phoenix:6006/v1/traces", auto_instrument=True, batch=True)
+        # The default is the Compose service name, so an unchanged deployment
+        # behaves exactly as before. Set PHOENIX_ENDPOINT to point at a hosted
+        # collector (Phoenix Cloud, or any OTLP/HTTP endpoint) instead.
+        _phoenix_endpoint = os.getenv(
+            "PHOENIX_ENDPOINT", "http://phoenix:6006/v1/traces"
+        )
+        register_phoenix(endpoint=_phoenix_endpoint, auto_instrument=True, batch=True)
         print("📡 Phoenix tracing active (batch processor)")
     except Exception as e:
         print(f"⚠️  Phoenix tracing unavailable: {e}")
