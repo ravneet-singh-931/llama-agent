@@ -212,6 +212,43 @@ is not deployed; there is no host to run it on.
 
 ---
 
+### The dashboard
+
+Importing a dashboard by hand is 12 panels of clicking that nobody should do
+twice. The repository ships one instead:
+
+```
+deploy/paas/grafana-dashboard.json
+```
+
+In Grafana: **Dashboards -> New -> Import -> Upload JSON file** -> pick that file
+-> choose `grafanacloud-<yourstack>-prom` as the data source -> **Import**.
+
+What it shows, and why each panel is there:
+
+| Panel | The question it answers |
+|---|---|
+| Requests/sec, 5xx/sec | Is the service being used, and is it failing |
+| Chat p90, time to first token | How long a user waits - the histogram buckets carry the product SLOs (10s quick, 90s agent) |
+| Request rate by endpoint | Which routes matter |
+| Response codes | 4xx vs 5xx after a release |
+| Chat latency p50/p90/p99 | The distribution, not an average |
+| Agent run time by outcome | ok / failed / cached / error, per agent |
+| LLM spend (USD) | Cumulative cost per model at Groq list prices |
+| LLM tokens in/out | Whether context is growing |
+| Container memory | 512 MB limit - the OOM warning |
+| Grounding & citation quality | Application correctness, not infrastructure health |
+
+The last two are the ones that make this an LLMOps dashboard rather than a
+generic API dashboard: one is a property of the process that no trace can
+answer, the other is whether the model's answers were actually supported by the
+evidence it was given.
+
+> The dashboard's queries are checked against `modules/prometheus_metrics.py` by
+> `tests/test_grafana_dashboard.py`. A typo'd metric name renders as an empty
+> panel with no error anywhere - it looks like "no traffic yet" rather than
+> "this query can never work".
+
 ## Step 8 - Phoenix (traces)
 
 **Phoenix Cloud was retired by Arize.** `app.phoenix.arize.com` now shows
