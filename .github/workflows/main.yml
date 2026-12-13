@@ -692,9 +692,30 @@ jobs:
     runs-on: ubuntu-latest
     if: always()
 
+    # TWO bugs here, both of which had to be fixed before this could ever fire.
+    #
+    # 1. Permissions. github.rest.issues.create needs issues: write. Without it
+    #    the call returns 403 while the job stays green, because `if: always()`
+    #    makes the job's own result independent of the steps inside it.
+    #
+    # 2. The condition. The step said `if: failure()`, and failure() was false
+    #    on every failed pipeline: at step level it looks at the previous steps
+    #    of THIS job, and the only one is "Set up job", which succeeded. The
+    #    sibling jobs' results live in `needs`, not in failure().
+    #    Observed 2026-12: four consecutive failed runs, every one reporting
+    #    "Create issue on failure: skipped", zero issues in the repository.
+    #
+    # A notifier that cannot notify is worse than no notifier: it looks like
+    # coverage and it is silence.
+    permissions:
+      contents: read
+      issues: write
+
     steps:
       - name: "\U0001F41B Create issue on failure"
-        if: failure()
+        # Not failure(): see the note on this job's permissions block. This
+        # reads the actual results of the jobs this one needs.
+        if: contains(needs.*.result, 'failure')
         uses: actions/github-script@v7
         with:
           script: |
