@@ -47,6 +47,25 @@ _groq_key = get_secret("GROQ_API_KEY", default=os.getenv("GROQ_API_KEY", ""))
 if _groq_key:
     os.environ["GROQ_API_KEY"] = _groq_key
 
+def _extra_hosts_env():
+    """Allowed Host headers from MCP_ALLOWED_HOSTS, comma-separated.
+
+    Each entry yields the bare host and a "host:*" pattern, because the SDK has
+    no subdomain wildcard support - _validate_host does an exact match, then
+    looks only for entries ending in ":*" and compares the host prefix. A
+    "*.onrender.com" entry would silently never match.
+
+    Exists so a hosted deployment can add its own hostname without a code change:
+    a renamed Render service, a custom domain, a tunnel.
+    """
+    raw = os.getenv("MCP_ALLOWED_HOSTS", "").strip()
+    out = []
+    for host in (h.strip() for h in raw.split(",")):
+        if host:
+            out.extend([host, f"{host}:*"])
+    return out
+
+
 # Create the MCP server.
 # NOTE: FastMCP auto-enables DNS rebinding protection (Host header validation)
 # when constructed with a loopback host. We bind to 0.0.0.0 for Docker, so we
@@ -72,6 +91,21 @@ mcp = FastMCP(
             # Kubernetes service DNS (k8s/mcp-server.yaml)
             "llama-agent-mcp-server-service",
             "llama-agent-mcp-server-service:*",
+            # Hosted (Render). Without these the server answers every request with
+            # 421 Invalid Host header *before* routing, so the rejection never
+            # appears in the request log and the caller only sees a failed
+            # handshake. That is exactly how the public MCP service failed after
+            # deploy: the API sent Host: llama-agent-mcp.onrender.com and was
+            # refused. Overridable, so a rename does not need a code change.
+            # Hosted (Render). The SDK has no subdomain wildcards, so the
+            # hostname has to be literal: without it every request is refused
+            # with 421 before routing, and because that happens in middleware
+            # the rejection never appears in the request log - the caller just
+            # sees a failed handshake. That is how the public MCP service failed.
+            # MCP_ALLOWED_HOSTS adds more at runtime for a rename or a domain.
+            "llama-agent-mcp.onrender.com",
+            "llama-agent-mcp.onrender.com:*",
+            *_extra_hosts_env(),
         ],
         allowed_origins=[
             "http://localhost:*",
