@@ -130,7 +130,7 @@ exactly as it reached its tail.
 
 **The report expires in 30 days, and that is why `docs/DRIFT_FINDING.md` exists at
 all.** A metric whose history is deleted monthly cannot be asked whether it
-drifted - see C3 in `docs/EVAL_POST_INVENTORY.md`. The 90-day recording is the
+drifted - see C3 in `docs/notes/EVAL_POST_INVENTORY.md`. The 90-day recording is the
 part that survives.
 
 ## Replaying a recording

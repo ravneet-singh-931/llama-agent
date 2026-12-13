@@ -176,7 +176,7 @@ the proof", and every fix has a test that fails if the bug comes back.
   Counted rather than averaged: runs with fabrication ≥ 10% went from **1 of 6**
   to **3 of 6**.
 - **Status:** `READY`
-- **Proof:** `docs/EVAL_FINDINGS.md:1232-1260` (finding 20); `docs/DRIFT_FINDING.md`
+- **Proof:** `docs/EVAL_FINDINGS.md:1232-1260` (finding 21); `docs/DRIFT_FINDING.md`
 - **Every one of those thirteen runs was green.** That is the post.
 
 ### C3 — A metric whose history expires in 30 days is a notification

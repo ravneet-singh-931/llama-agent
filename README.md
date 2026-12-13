@@ -14,6 +14,18 @@
 
 ---
 
+> ### 🤖 How this was built
+>
+> **This repository was built with AI assistance.** Most commits were authored by a
+> coding agent working under direction; the scope decisions, and the corrections
+> when the agent was wrong, came from a person. 80 of 81 commits say so in their
+> co-author line.
+>
+> **[`HOW_BUILT.md`](HOW_BUILT.md)** states exactly which parts were AI-written,
+> which were human-decided, and what "verified" means here — including the largest
+> thing that is **not** verified: the database migrations run against SQLite while
+> production is PostgreSQL. Read it before judging the numbers below.
+
 ## 🚀 Llama Agent — Multi-Agent AI Assistant with RAG and LLMOps
 
 A full-stack, multi-agent AI assistant with **end-to-end observability**. Upload documents (PDF, TXT, CSV, DOCX), chat with a team of five specialized agents (`@Research`, `@Coder`, `@Writer`, `@Planner`, `@Analyzer`), and get answers grounded in your files — every LLM call traced, every span captured.
@@ -569,7 +581,20 @@ cd llama-agent
 
 ### 2️⃣ Deploy — choose your path
 
-#### ☸️ Kubernetes (this repo's live deployment)
+#### ☸️ Kubernetes (manifests are complete; **CI deployment is parked**)
+
+> **Status, 2026-12-13.** The manifests in `k8s/` are complete and were verified
+> against a live cluster (see [`docs/KUBERNETES_CHECKS.md`](docs/KUBERNETES_CHECKS.md)),
+> but **nothing deploys automatically today.** The two `deploy-*` jobs in
+> `.github/workflows/main.yml` are gated on a repository variable
+> `ENABLE_DEPLOY` which is not set, so they run and skip every cluster step.
+> This is a decision, not a breakage: the cluster lives on a developer machine
+> that GitHub's hosted runners cannot reach, so each job installs its runner
+> and stops before touching it.
+>
+> The manual path below still works, from a machine that has `kubectl` and the
+> cluster. **Earlier revisions of this README called Kubernetes "this repo's
+> live deployment" — that was true when written and is not true now.**
 1. **Add secrets** — create the same `secrets/*.txt` files as in the Docker Compose path
    below (Groq key, JWT secret, Postgres password, Grafana password, optional Tavily key).
    `deploy.sh` turns them into Kubernetes Secrets and **refuses to deploy** if a file is
@@ -821,7 +846,7 @@ repo).
 | 5 | **Managed/HA datastores + backups** | `k8s/postgres-backup-cronjob.yaml` (daily `pg_dump` → PVC); PDBs for api/postgres/redis/chromadb/mcp | ✅ manifest | For true HA, use managed Postgres/Redis (see below); backups run as-is |
 | 6 | **Secret manager** | `k8s/external-secrets.yaml` (ESO `ClusterSecretStore` + `ExternalSecret`s for AWS SM, GCP alt commented) | 🔧 scaffold | Cloud secret-manager backend + creds; enable `ESO_ENABLED=true` |
 | 7 | **HPA / PDB / quotas / NetworkPolicies** | `k8s/api-hpa.yaml`, `k8s/poddisruptionbudgets.yaml`, `k8s/resourcequota.yaml`, `k8s/networkpolicy.yaml` | ✅ manifest | metrics-server (for HPA); enable `NETWORK_POLICY=true` to enforce |
-| 8 | **CI → cloud deploy** | `.github/workflows/main.yml` deploy jobs run real `kubectl apply` (guarded by `KUBE_CONFIG`) | ✅ manifest | A base64 `KUBE_CONFIG` repo secret + pre-created runtime Secrets |
+| 8 | **CI → cloud deploy** | `.github/workflows/main.yml` deploy jobs **can** run real `kubectl apply` (guarded by `KUBE_CONFIG`), but are **gated on an `ENABLE_DEPLOY` variable that is not set** — they run and skip every cluster step | ⏸ parked | Set `ENABLE_DEPLOY=true`, add a base64 `KUBE_CONFIG` secret and pre-created runtime Secrets, and register a self-hosted runner on the cluster's machine |
 | 9 | **Paid / multi-provider LLM** | `modules/model_tiers.py` provider chain + fallback; `LLMConfig.provider_chain`; offline tests | 🔧 scaffold | Paid provider API keys (OpenAI/Anthropic); set `LLM_PROVIDER_CHAIN` |
 | 10 | Containers don't run as root | Dockerfile `USER 1000:1000` (code stays root-owned, read-only for the app); `securityContext` in the api, mcp-server, web and frontend Deployments: `runAsNonRoot`, no privilege escalation, drop ALL capabilities, `RuntimeDefault` seccomp | ✅ v3.5.5: all 4 app Deployments pass the `restricted` Pod Security level (server dry run); data and monitoring pods don't yet | Nothing |
 

@@ -71,6 +71,23 @@ is a live export). Tests excluded on both sides.
 
 **23 of 61 public names — 38% — are never referenced outside their own file.**
 
+### Is any of it being deleted?
+
+**Almost none, and the reasons are in "Do not delete it in this PR" further down.
+The short version, so a reader does not have to reach line 161 for it:**
+
+| Module | What happens to it |
+|---|---|
+| `database_improvements` (5 dead) | **Kept.** `MigrationManager`, `BackupManager`, `ConnectionPool`, `QueryOptimizer` and `create_initial_migrations` (546 of 678 lines) survive. Deleting them is a code change, not a triage, and `MigrationManager` has a test. `modules/services.py` - the 84-line module kept alive only by a test that imported it - **was** deleted |
+| `cicd_improvements` (2 dead) | **Kept.** `ABTestManager`/`DeploymentManager` are a feature that was written and never wired; deleting them would remove work someone could finish, and they cost nothing at runtime |
+| `citations` (3 dead) | **Kept** — they are the three checks that were never wired up, which is finding S4. Deleting them would delete the evidence |
+| `websocket`, `pg_store`, `doc_scope`, `provider_client`, `redis_store` (13 dead) | **Kept** — the live parts of each module are heavily used, and removing a name from a live module is a different risk from deleting a dead module |
+
+**Nothing here is dead code nobody noticed.** The premise of this document was
+that these were unused files; the measurement said all eleven are imported by
+live code, and 38 of 61 names are live. What is left is a small, named,
+deliberate surface, and it is listed rather than hidden.
+
 That is the honest headline, and it is a much smaller claim than "2,900 lines nobody
 looks at." The modules are mostly used. A third of their surface is not.
 

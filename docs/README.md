@@ -1,14 +1,26 @@
 # The findings documents — read this first
 
 Every part of this project has its own document. They are not summaries: each
-finding is **symptom → cause → fix → the test or number that proves it**. If a
-claim in these files had no proof, it would not be here.
+finding is **symptom → cause → fix → the test or number that proves it**.
+
+**That is a claim about the findings documents, not about all 26.** The
+reference and learning files - `FILE_MAP`, `GLOSSARY`, `REQUEST_FLOW`,
+`RUNNING_TESTS`, `SLO`, `EVAL_MASTERY_MAP`, and the three in `notes/` - describe
+rather than claim, and they carry no proof obligation because they assert
+nothing about the system's behaviour.
+
+Where the proof *is* a sabotage ("break it deliberately, watch a test fail"), it
+appears in **9 of 26** documents: `COVERAGE_API` (46 mentions), `MY_ERRORS` (23),
+`AUDIT_OVERVIEW` (4), `DARK_MODULES` and `DEFENCE_SHEET` (3 each), and
+`CASE_STUDIES`, `CI_FINDINGS`, `E2E_JOURNEY` and `GLOSSARY` (1 each). The other
+findings documents prove their claims by measurement, by a named test that
+passes, or by a quoted command output - not by sabotage.
 
 This page is the map. Start at the table, then open the one document that
 interests you. You do not need to read them in order.
 
-**26 documents, 10,387 lines.** The counts below are counted from the files, not
-remembered.
+**26 documents, 10,599 lines** — 23 in `docs/` and 3 in `docs/notes/`. The counts
+below are counted from the files, not remembered.
 
 ---
 
@@ -18,11 +30,11 @@ These record something that was wrong, what it cost, and what changed.
 
 | Document | Lines | Holds | Status |
 |---|---:|---|---|
-| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | 1,372 | 18 prose findings + 23 table rows. The measuring stick: 60 cases, judges, grounding, regression detection | ✅ |
+| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | 1,375 | **20 findings** (numbered 1–15, 17–21) + 23 table rows from `diagrams/`. The measuring stick: 60 cases, judges, grounding, regression detection | ✅ |
 | [`SECURITY_FINDINGS.md`](SECURITY_FINDINGS.md) | 847 | **S1–S9.** Auth, CORS, containment, PII, refresh-token rotation. S9 lists six open findings, recorded not fixed | ✅ 8 fixed, S9 open |
 | [`COVERAGE_API.md`](COVERAGE_API.md) | 1,237 | Measured `api.py` coverage: 46% → **74%**. Line by line, not estimated | ✅ |
 | [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | 579 | The five agents, the critic, the orchestrator. 6 prose findings + **97 table rows** | ✅ 4 open, reasoned |
-| [`DARK_MODULES.md`](DARK_MODULES.md) | 500 | **11 modules, 2,928 lines**, and **23 of 61 public names** never referenced outside their own file | ✅ |
+| [`DARK_MODULES.md`](DARK_MODULES.md) | 517 | **11 modules, 2,928 lines**, and **23 of 61 public names** never referenced outside their own file | ✅ |
 | [`OBSERVABILITY_FINDINGS.md`](OBSERVABILITY_FINDINGS.md) | 451 | **9 findings.** Tracing, metrics, the log module, alert rules. A 2.0 s stream recorded as 0.002 s | ✅ |
 | [`RAG_FINDINGS.md`](RAG_FINDINGS.md) | 403 | **R1–R6 + 10 table rows.** Retrieval, reranking, caches, cross-user leaks | ✅ 6 fixed |
 | [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md) | 366 | **8 cluster checks** against 30 YAML files / 87 objects, on a live 1-node cluster | ⏸ cluster work parked by decision |
@@ -37,19 +49,32 @@ These record something that was wrong, what it cost, and what changed.
 | Document | Lines | Holds |
 |---|---:|---|
 | [`AUDIT_OVERVIEW.md`](AUDIT_OVERVIEW.md) | 252 | **The whole audit, 13 parts, in the order it happened**, with the verdict on each |
-| [`ROADMAP.md`](ROADMAP.md) | 243 | **Where every part stands now.** 15 rows, status, and the reason beside each open item |
+| [`ROADMAP.md`](ROADMAP.md) | 268 | **Where every part stands now.** 15 rows, status, and the reason beside each open item |
 | [`CASE_STUDIES.md`](CASE_STUDIES.md) | 267 | The same work as four long-form write-ups. **If you read one file to judge the repo, read this** |
 | [`MY_ERRORS.md`](MY_ERRORS.md) | 519 | **25 mistakes I made while auditing this repo**, what each cost, and the rule that came out of it |
-| [`DEFENCE_SHEET.md`](DEFENCE_SHEET.md) | 506 | What a senior LLMOps engineer will ask, the honest answer, and **50 highlights ranked** |
-| [`EVAL_POST_INVENTORY.md`](EVAL_POST_INVENTORY.md) | 424 | **27 verified postable entries (A1–D6)** with what must not be quoted, and a queue of what shipped |
+| [`DEFENCE_SHEET.md`](notes/DEFENCE_SHEET.md) | 506 | What a senior LLMOps engineer will ask, the honest answer, and **50 highlights ranked** |
+| [`EVAL_POST_INVENTORY.md`](notes/EVAL_POST_INVENTORY.md) | 424 | **27 verified postable entries (A1–D6)** with what must not be quoted, and a queue of what shipped |
 
 ## Learning material
 
 | Document | Lines | Holds |
 |---|---:|---|
-| [`STUDY_PLAN.md`](STUDY_PLAN.md) | 568 | **28 sessions**, each with a file, a reason, a command, and a question you should be able to answer |
 | [`EVAL_MASTERY_MAP.md`](EVAL_MASTERY_MAP.md) | 394 | **Every eval file and all 218 eval tests**, in reading order |
 | [`GLOSSARY.md`](GLOSSARY.md) | 204 | Every term the code and docs use, defined, with where each lives |
+
+## Notes — `docs/notes/`
+
+**These are the author's own working notes, not findings about the code.**
+They live in a separate folder so a reader is not surprised by them: an index of
+what to post on LinkedIn, a plan for studying the codebase, and a list of the
+questions a senior engineer might ask in an interview. None of them measures
+anything about the application.
+
+| Document | Lines | Holds |
+|---|---:|---|
+| [`DEFENCE_SHEET.md`](notes/DEFENCE_SHEET.md) | 506 | What a senior LLMOps engineer will ask, the honest answer, and **50 highlights ranked**. **Interview preparation** |
+| [`STUDY_PLAN.md`](notes/STUDY_PLAN.md) | 568 | **28 sessions**, each with a file, a reason, a command, and a question you should be able to answer. **A study plan** |
+| [`EVAL_POST_INVENTORY.md`](notes/EVAL_POST_INVENTORY.md) | 424 | **27 verified postable entries (A1–D6)** with what must not be quoted, and a queue of what shipped. **A content plan** |
 
 ## Reference
 
@@ -113,6 +138,30 @@ denominator:
 | Test results | 1251 passed, 1 xfailed | **1267 passed, 0 xfailed** | the xfail was `strict`, so it XPASSed the moment the fix landed |
 | `AGENT_FINDINGS` size | "5 fixed, 4 open" | **6 prose + 97 rows** | 130 findings were moved in from `diagrams/` |
 
+### The counting rule, stated once
+
+Finding numbers in these documents are **not contiguous**, and every count in
+this index follows one rule: **count the headings, and treat the highest number
+as the highest number - they are different figures, and both are given.**
+
+| Document | Findings | Numbered | Gap |
+|---|---:|---|---|
+| `EVAL_FINDINGS` | **20** | 1–15, 17–21 | **no 16** — reserved, then merged into 15 |
+| `AGENT_FINDINGS` | **6** prose + 97 rows | 1–5, 10 | rows use `F13`–`F142` |
+| `RAG_FINDINGS` | **6** | R1–R6 | plus 10 rows `F14`–`F25` |
+| `SECURITY_FINDINGS` | **9** | S1–S9 | S9 is a list of six open items |
+| `OBSERVABILITY_FINDINGS` | **9** | 1–9 | |
+| `KUBERNETES_CHECKS` | **8** | 1–8 | |
+| `CODE_QUALITY` | **8** | 1–8 | |
+| `CI_FINDINGS` | **8** | 1–8 | |
+| `MY_ERRORS` | **25** | 1–25 | |
+| `EVAL_POST_INVENTORY` | **27** | A1–A7, B1–B8, C1–C6, D1–D6 | |
+
 `F49`, `F54` and `F55` do not exist. They were never assigned, and the numbering
 was left alone rather than renumbered, because every other document cites the
 IDs that do exist.
+
+**Two findings were both numbered 20** in `EVAL_FINDINGS` until 2026-12-13: the
+floors finding (which stayed 20) and the drift finding appended at the end. The
+drift one is now **21**. That is why the highest number is 21 and the count is
+20.

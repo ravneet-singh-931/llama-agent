@@ -66,7 +66,7 @@ passed, 6 skipped, 0 xfailed, 88.82% against an 85% gate.
 
 | # | Part | Document | Findings | Status |
 |---|---|---|---|---|
-| 1 | **Eval harness** (2,717 lines) | [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | **23 rows** (+19 prose findings) | ✅ **DONE** — plus record/replay, so a run is reproducible for 0 tokens |
+| 1 | **Eval harness** (2,717 lines) | [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | **20 findings** + 23 rows | ✅ **DONE** — plus record/replay, so a run is reproducible for 0 tokens |
 | 2 | **Agents** (5 specialists + team) | [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | **6 prose + 97 rows** | ✅ **DONE** — none of the four can bite a user today; see *Where this stands* below |
 | 3 | **Observability** (Prometheus/Grafana/Phoenix) | [`OBSERVABILITY_FINDINGS.md`](OBSERVABILITY_FINDINGS.md) | **4** | ✅ **DONE** — tracing overhead measured: ~5 µs/span |
 | 4 | **RAG** (`rag_optimizations` 1,703 lines — largest module) | [`RAG_FINDINGS.md`](RAG_FINDINGS.md) | **10 rows** (+7 prose) | ✅ **DONE** — retrieval table with three negative results, plus R6: the CI gate could not see the reranker |
@@ -186,6 +186,31 @@ guard.
 | `doc_scope.py` — can a user reach another user's document? | **No.** Ownership is enforced; the path-traversal test was the only test, and it passes | S2 — **closed** |
 | `web_tools` SSRF guard — does it hold? | **Holds**, with one stated DNS-rebinding caveat | S3 — closed with a caveat |
 | `citations.py` — are citations ever wrong? | **Yes** — citations are filenames, not evidence. Three of four checks were never wired up | S4 — **open, unmeasured** |
+
+### Open: migrations are verified on SQLite only
+
+`MIGRATIONS.md` states this in one line and the rest of the repository never
+repeats it, which is how a caveat becomes invisible.
+
+**The production database is PostgreSQL** (`docker-compose.yml`: the `postgres`
+service, `POSTGRES_DB: llama_agent`). **The Alembic baseline and its 13 tests run
+against SQLite**, because no Postgres server was available in the environment
+where the work was done.
+
+What that does **not** prove:
+
+- that the baseline autogenerate is correct for Postgres types. SQLite reflects
+  `UUID` as `NUMERIC`, which is why `alembic check` reports a spurious type
+  change there and why the test excludes exactly those lines. On Postgres that
+  exclusion may hide a real difference.
+- that `init_db()`'s adopt-and-stamp path works on a database that already has
+  tables created by `create_all` under Postgres.
+- that the 13 tests pass at all outside SQLite. They have not been run anywhere
+  else.
+
+**This is the largest unverified claim in the repository.** It is not a bug -
+nothing here is known to be wrong - it is a gap between what was measured and
+what runs in production. Closing it needs one Postgres instance and one test run.
 
 ---
 
