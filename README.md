@@ -124,6 +124,10 @@ warning. The API warms the reranker on boot, so the first start is slower;
 pytest tests/ -q -m "not mcp"     # 1300 passed, 7 skipped (measured 2026-12-13)
 ```
 
+**Compose is the real setup.** If you want a live URL on free hosting instead, the
+split-across-platforms deployment is in [`deploy/paas/`](deploy/paas/README.md) - it
+costs nothing and gives up upload persistence, warm starts and `@team`.
+
 ## Results
 
 From a re-runnable eval or a recorded CI run; commands in [`docs/COMMANDS.md`](docs/COMMANDS.md).

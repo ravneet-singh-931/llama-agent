@@ -1,0 +1,226 @@
+# SETUP - one step at a time
+
+**Do not start a step until the previous one reports green.** When two things fail
+together you cannot tell which one caused it, and you will spend an evening on the
+wrong half.
+
+Every step ends with a **check** you can run in a browser or a terminal. If the check
+does not pass, stop and fix it there; later steps assume it.
+
+---
+
+## Step 1 - Neon (Postgres)
+
+1. Go to **neon.tech**, sign up with GitHub. No card.
+2. **Create project**: name `llama-agent`, Postgres 16, region **closest to you**.
+   Note which region: the Render service in step 3 must use the matching one.
+3. Open **Connect** (top-left green button). You get a dialog like this:
+
+   ```
+   Branch            production
+   Compute           Primary  [Active]
+   Database          neondb
+   Role              neondb_owner
+   [ ON ]  Connection pooling          <-- TURN THIS OFF
+   postgresql://neondb_owner:***@ep-bold-truth-amymidkz-pooler.c-5.us-east-1.../neondb?sslmode=require&channel_binding=require
+   ```
+
+4. **Turn "Connection pooling" OFF.** With it on, the host contains `-pooler`, which
+   is PgBouncer in transaction mode. `asyncpg` uses prepared statements and PgBouncer
+   reuses backend connections, so you get
+   `prepared statement "__asyncpg_stmt_x__" already exists` - intermittently, under
+   load, long after the deploy looked fine. The application sets no
+   `statement_cache_size`, so it cannot work around this.
+
+5. Click **Copy snippet**. It is `postgresql://...` and carries the password.
+
+6. **Three edits are mandatory.** Each one fails on its own, and two fail quietly:
+
+   | Edit | From | To | Why |
+   |---|---|---|---|
+   | scheme | `postgresql://` | `postgresql+asyncpg://` | the app builds an async engine; nothing rewrites the scheme |
+   | query | `?sslmode=require&channel_binding=require` | `?ssl=require` | `asyncpg==0.31.0` rejects **both** `sslmode` and `channel_binding` with `TypeError: connect() got an unexpected keyword argument` |
+   | host | `...-pooler.c-5...` | `...c-5...` (no `-pooler`) | see step 4 |
+
+   Result:
+
+   ```
+   postgresql+asyncpg://neondb_owner:PASSWORD@ep-bold-truth-amymidkz.c-5.us-east-1.aws.neon.tech/neondb?ssl=require
+   ```
+
+7. **Do not set `POSTGRES_PASSWORD` alongside it.** `modules/secrets.py:74`
+   overwrites the password already in the URL whenever that variable is non-empty.
+   With no secret file on a PaaS, the URL must be the only source of truth.
+
+**Check:** no `psql` needed. In the Neon left sidebar open **SQL Editor**, run
+`select 1;`, and confirm one row comes back with `1` in it.
+
+If you do have `psql`, the same check from a terminal:
+
+```bash
+psql "postgresql://neondb_owner:...@ep-....neon.tech/neondb?sslmode=require" -c "select 1;"
+```
+
+> **Free tier note:** Neon scales to zero after ~5 minutes idle, and Render's free
+> instances sleep after 15. Stacked, the first request of the day can take 60 s.
+> That is two sleeps, not a fault.
+
+---
+
+## Step 2 - Upstash (Redis)
+
+1. **upstash.com**, sign up with GitHub. Free tier, no card.
+2. **Create Database**: name `llama-agent`, region matching step 1, **TLS enabled**.
+3. Scroll to **REST API / Connect** - choose the **`rediss://`** endpoint, not `redis://`.
+
+   ```
+   rediss://default:AXxxYYY@stunning-cat-12345.upstash.io:6379
+   ```
+
+**Check:** `redis-cli -u "rediss://default:...@....upstash.io:6379" ping` returns `PONG`.
+
+> **The trap:** a plain `redis://` URL does not error. `modules/memory` catches the
+> connection failure and falls back to a per-process JSON file. Facts appear to work
+> in a demo, then vanish. If `remember`/`recall` behaves oddly in production, check
+> the scheme first.
+
+---
+
+## Step 3 - Render (the API)
+
+This is the long one. Everything else is shorter.
+
+1. **render.com**, sign up with GitHub, connect the `llama-agent` repository.
+2. **New → Blueprint**, pick the repo. Render reads `render.yaml` **from the
+   repository root** and shows two services: `llama-agent-api` and `llama-agent-mcp`.
+   (It must be at the root - Render does not look inside subdirectories for it.)
+3. It asks for every `sync: false` variable. Paste from step 1 and 2, plus
+   `GROQ_API_KEY`.
+4. Deploy. First build takes **10-15 minutes** (it downloads the ONNX reranker).
+
+**Check:**
+
+```bash
+curl -s https://YOUR-API.onrender.com/health
+```
+
+JSON with `"status":"ok"` means green. If it times out, the service is asleep -
+retry once after 60 s before concluding anything.
+
+**If it fails to boot, the log tells you which secret is missing.** The app refuses
+to start in `production` without `JWT_SECRET_KEY`; that is deliberate.
+
+> **Expect this:** free instances sleep after 15 minutes. The first request after
+> that takes ~50 s to wake, plus the reranker warm-up. It is not broken.
+
+---
+
+## Step 4 - a hosted ChromaDB
+
+The API boots without it - RAG is the only thing that needs it - so do this only
+after step 3 is green.
+
+1. **trychroma.com** (Chroma Cloud) has a free tier. Create a database, copy the
+   host URL.
+2. Set `CHROMA_SERVER_URL` on the Render API service and redeploy.
+
+**Check:** `curl https://YOUR-API.onrender.com/health` still returns ok, and an
+upload followed by a question returns an answer that cites the file.
+
+> **Alternative if Chroma Cloud is not free in your region:** run Chroma on Railway
+> from the same pinned image Compose uses -
+> `chromadb/chroma@sha256:1e0b73a187a28757c57...` (see `docker-compose.yml`).
+> **Uploads do not persist on Render's free tier**, so the vector store is the only
+> place a document survives a redeploy. This is the reduction that bites hardest.
+
+---
+
+## Step 5 - MCP server
+
+The blueprint already defines it as a **private service** - not reachable from the
+internet, which is the property the Compose network gave you for free.
+
+1. In the Render dashboard, copy the private service's internal address.
+2. Set `MCP_SERVER_URL` on the API service.
+
+**Check:** the API log shows the MCP connection on boot. Agent tools that route
+through MCP now work.
+
+---
+
+## Step 6 - Vercel (the frontend)
+
+1. **vercel.com**, sign up with GitHub.
+2. **Add New → Project**, pick `llama-agent`.
+3. **Root Directory: `frontend`.** This is the field people miss - there is no
+   `package.json` at the repository root, so a default import fails to build.
+4. Environment variable: `NEXT_PUBLIC_API_URL` = your Render API URL (step 3).
+5. Deploy.
+
+**Check:** the site loads, you can register, and the browser console shows requests
+going to `onrender.com`, not `localhost`.
+
+> **If login fails with a CORS error,** the API's `CORS_ORIGINS` does not include your
+> Vercel domain. CORS was hardened from `["*"]` in November, so this is expected and
+> correct - add the exact origin.
+
+---
+
+## Step 7 - Grafana Cloud: Prometheus **and** Grafana
+
+**This one step covers two of the thirteen services.** Grafana Cloud runs Prometheus
+for you; there is no separate Prometheus server to deploy, and no config file to
+upload if you use the managed scrape.
+
+1. **grafana.com**, sign up free. Stack: `llama-agent`.
+2. **Connections → Add new connection → Metrics → "Scrape a public endpoint"**.
+3. URL: `https://YOUR-API.onrender.com/metrics`
+4. Save, then wait ~1 minute and open **Explore**: query `llama_agent_chat_seconds_count`.
+
+**Check:** the target shows **UP** and the metric returns a number.
+
+> **If the scrape gets 403:** `METRICS_ALLOW_PROXIED=1` is not set. `api.py:2727`
+> refuses proxied requests by default and Render proxies everything. The blueprint
+> sets it, but check the dashboard if you created the service by hand.
+>
+> **If it returns 0 series:** the API is asleep. Metrics are only exported while the
+> process is running, so a slept instance has nothing to scrape.
+
+**Import the dashboards:** `config/grafana/dashboards/` holds the JSON. Grafana →
+Dashboards → Import → upload. They use the same metric names, so they work unchanged.
+
+**Loki (service 9):** Grafana Cloud gives 50 GB. Ship logs with the Render log
+drain, or skip it - the platform's own log viewer covers the same ground. `promtail`
+is not deployed; there is no host to run it on.
+
+---
+
+## Step 8 - Phoenix Cloud (traces)
+
+1. **app.phoenix.arize.com**, sign up free. Create a project, copy the API key.
+2. On the Render API service set:
+   - `PHOENIX_ENDPOINT=https://app.phoenix.arize.com/v1/traces`
+   - `PHOENIX_API_KEY=<your key>`
+3. Redeploy.
+
+**Check:** send one message in the UI, then open Phoenix. A `POST /chat/stream` span
+with child `GroqLLM.chat` spans should appear within ~10 s (the exporter is batched).
+
+> **Why this variable exists:** the endpoint used to be hardcoded to
+> `http://phoenix:6006/v1/traces`, a Compose-only hostname. It now reads
+> `PHOENIX_ENDPOINT`, defaulting to that same value so Compose is unaffected.
+> That was the one code change this deployment required.
+
+---
+
+## After all eight
+
+| Working | Not working, by design |
+|---|---|
+| API, frontend, RAG, agents, MCP | uploads across redeploys |
+| metrics in Grafana Cloud | node/system metrics (no host to read) |
+| traces in Phoenix | `@team` runs over ~60 s (platform timeout) |
+| logs in Grafana Cloud | fast cold starts |
+
+**Wrong about none of it, cheap about all of it.** The honest summary is that this
+gets you a live URL for $0, and costs you persistence, warmth and `@team`.

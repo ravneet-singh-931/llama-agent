@@ -1,0 +1,55 @@
+# Scrape config for a hosted Prometheus, written for Grafana Cloud.
+#
+# The Compose version (config/prometheus/prometheus.yml) scrapes "api:8000" -
+# a Docker DNS name that does not exist outside the Compose network. That single
+# line is the only reason this file exists. Prometheus scrapes over the public
+# internet exactly the same way it scrapes over a bridge network.
+#
+# Two ways to use this:
+#
+#   A. Grafana Cloud, managed (recommended, free)
+#      Grafana Cloud does not take a config file. You give it the URL instead:
+#        Connections -> Add -> Metrics -> "Scrape a public endpoint"
+#        URL: https://<your-api>.onrender.com/metrics
+#        Scheme: https
+#      and it writes the equivalent of the job below for you.
+#
+#   B. Your own Prometheus on Railway/Fly (free tier)
+#      Mount this file as /etc/prometheus/prometheus.yml and set
+#      API_PUBLIC_HOST below to your Render hostname.
+#
+# Rule 1 of this repository applies either way: replace the placeholder, then
+# confirm the target is UP before trusting a single graph.
+
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+rule_files:
+  # The alert rules are the ones Compose already ships (config/prometheus/alerts.yml).
+  # They are reused, not copied, so there is one place to fix a threshold.
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # --------------------------------------------------------------- API ----
+  # Replace API_PUBLIC_HOST with the Render URL. Note https, not http, and
+  # note that Render terminates TLS: the scheme matters.
+  - job_name: "llama-agent-api"
+    metrics_path: "/metrics"
+    scheme: https
+    scrape_interval: 30s
+    static_configs:
+      - targets: ["API_PUBLIC_HOST"]
+
+    # /metrics returns 403 to proxied requests unless METRICS_ALLOW_PROXIED=1
+    # is set on the API. Render proxies every request. If this job is DOWN with
+    # a 403, that variable is the cause - not a network problem.
+    #
+    # Do not add a bearer token here instead: the guard is about proxies, not
+    # about authentication, and turning it off on a public URL is the wrong fix.
+
+  # ------------------------------------------------------ not carried over --
+  # node-exporter: reads /proc and /sys of the host it runs on. On a PaaS that
+  #   is the platform's host, not yours, so the numbers would be meaningless.
+  # prometheus self-scrape: pointless for a managed instance.
+  # cadvisor: never enabled in the Compose stack either.

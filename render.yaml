@@ -1,0 +1,93 @@
+# Render blueprint: the API and the MCP server.
+#
+# This is additive. The Compose stack is unchanged and remains the real setup.
+# See deploy/paas/README.md for what this deployment does not do.
+#
+# Free tier only, as requested. Two consequences are deliberate and documented
+# rather than worked around:
+#   - no persistent disk, so uploads do not survive a redeploy
+#   - the service sleeps after 15 minutes idle, so the first request is slow
+
+services:
+  # ---------------------------------------------------------------- API ----
+  - type: web
+    name: llama-agent-api
+    runtime: docker
+    plan: free
+    region: virginia   # matches the Neon project (AWS us-east-1). Change both if you move.
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # --- injected by the platform -------------------------------------
+      - key: ENVIRONMENT
+        value: production
+
+      # --- filled in by hand after each signup step ---------------------
+      # Step 1: Neon
+      - key: DATABASE_URL
+        sync: false
+      # Step 2: Upstash. Must be rediss:// (TLS). A redis:// URL connects to
+      # nothing and FactMemory silently falls back to a per-process file.
+      - key: REDIS_URL
+        sync: false
+      # Step 4: hosted Chroma
+      - key: CHROMA_SERVER_URL
+        sync: false
+
+      # --- secrets -------------------------------------------------------
+      - key: GROQ_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+
+      # Compose mounts secrets from files; there are no files here, so the
+      # app reads the plain variables above.
+
+      # --- step 7: let Grafana Cloud scrape through Render's proxy -------
+      # api.py:2727 refuses proxied requests unless this is 1. Without it the
+      # scrape gets a 403 and every dashboard is empty.
+      - key: METRICS_ALLOW_PROXIED
+        value: "1"
+
+      # --- step 8: hosted trace collector --------------------------------
+      - key: PHOENIX_ENDPOINT
+        sync: false
+
+      # --- free-tier behaviour -------------------------------------------
+      # A full 60-case run needs ~314,330 tokens against a 200,000/day cap,
+      # so budget the same way the nightly does.
+      - key: AGENT_LATENCY_BUDGET
+        value: "180"
+      - key: STREAM_MAX_DURATION
+        value: "300"
+
+  # -------------------------------------------------------- MCP server ----
+  # Same image, different command. Mirrors docker-compose.yml.
+  # Render private services are not reachable from the public internet, which
+  # is what the Compose network gave us for free.
+  - type: pserv
+    name: llama-agent-mcp
+    runtime: docker
+    plan: free
+    region: virginia   # matches the Neon project (AWS us-east-1). Change both if you move.
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeploy: true
+    # The image's default CMD runs uvicorn (the API). The MCP server is the
+    # same image with a different command, exactly as docker-compose.yml does.
+    dockerCommand: python mcp_agents_server.py --transport sse --port 8001 --host 0.0.0.0
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: GROQ_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: CHROMA_SERVER_URL
+        sync: false
