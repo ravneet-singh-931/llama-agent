@@ -15,7 +15,7 @@ allowance ran out at case 29. Source: docs/EVAL_FINDINGS.md finding 6, and
 tests/test_evals.py::test_a_half_run_report_is_inconclusive_not_a_pass_rate.
 
 Usage:
-    python scripts/make_post_chart.py [outdir]     # default: docs/posts/img
+    python scripts/make_post_chart.py [outdir]     # default: docs/charts
 """
 
 from __future__ import annotations
@@ -116,7 +116,7 @@ def build(outdir: str) -> str:
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "docs/posts/img"
+    out = sys.argv[1] if len(sys.argv) > 1 else "docs/charts"
     written = build(out)
     print(written)
     print(f"  {os.path.getsize(written):,} bytes")

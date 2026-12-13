@@ -17,7 +17,10 @@ pytest tests/ -v -m "not mcp" --tb=short -p no:phoenix \
   --cov=. --cov-report=term --cov-fail-under=85
 ```
 
-Expected, as of this audit: **1251 passed, 6 skipped, 1 xfailed**, `TOTAL` 89%.
+Expected, as of this audit: **1267 passed, 6 skipped, 0 xfailed**, `TOTAL` 89%.
+
+(The xfail was the refresh-token rotation. It was `strict=True`, so it XPASSed the
+moment the fix landed and forced the change; it is a real test now.)
 
 ---
 

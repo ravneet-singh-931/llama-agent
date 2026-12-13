@@ -374,7 +374,7 @@ Stated so it is not discovered by a reader first.
 
 ---
 
-# Findings F14–F129 (moved from `diagrams/`)
+# Findings F14–F25 (moved from `diagrams/`)
 
 These 10 findings were recorded inside the session reference files in
 `diagrams/SESSION*_REFERENCE.md`, one table per session. Nothing else in the

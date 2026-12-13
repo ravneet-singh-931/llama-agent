@@ -75,7 +75,7 @@ These will not change while the nightlies run.
 ### A7 — 100% on `team` = 1 of 7 cases ran
 - **The fact:** 6 of 7 `team` cases hit the rate limit; the one that ran passed,
   so the table printed 100%.
-- **Status:** `READY` — written as post 2 (`docs/posts/POST_02.md`).
+- **Status:** `PUBLISHED` as post 2. The draft was removed from the repo; the slide is `docs/charts/post02-sample-size-dark.png`.
 - **Proof:** the 2026-11-27 report, category row `team | 7 | 100.0 (of 1 that ran)`
 
 ---

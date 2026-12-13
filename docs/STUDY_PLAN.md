@@ -501,100 +501,36 @@ Saying these before anyone asks is what separates an engineer from a salesperson
 
 ---
 
-## Complete file index — where every file is read
+## Which file to read in which session
 
-Nothing in the repository is left unaccounted for.
+**The canonical file map is [`FILE_MAP.md`](FILE_MAP.md)** - all 39 modules, the
+frontend routes, the tests, `config/`. It used to be duplicated here with a
+session column, and the copy had drifted: it said 69 test files when there were
+70 and 23 docs when there were 27. Two maps of the same tree is how a reader
+ends up trusting the stale one.
 
-### Top level
-| File | Lines | Session | Role |
-|---|---:|---|---|
-| `README.md` | — | 1 | the claims |
-| `api.py` | 2,889 | **2, 4** | the app; never read top to bottom |
-| `multi_agent.py` | 1,991 | **10** | five specialists + orchestrator |
-| `llama_agent1.py` | 865 | **14** | model wrapper + streaming loop |
-| `mcp_agents_server.py` | 342 | **11** | agents as MCP tools |
-| `Dockerfile` | — | **25** | non-root, cache warming, layers |
-| `docker-compose.yml` | — | **1** | the system map, 13 services |
-| `docker-compose` (nginx) | — | 25, optional | proxy |
-| `alembic.ini`, `migrations/` | — | 22 sidebar → `docs/MIGRATIONS.md` | DB migrations, SQLite-verified only |
-| `init.sql` | — | 22 sidebar | initial schema |
-| `pyproject.toml`, `requirements.txt` | — | 1 | deps + pytest/flake8 config |
-| `SECURITY.md`, `CONTRIBUTING.md`, `CODEOWNERS` | — | skim | process docs |
+This table keeps only what `FILE_MAP.md` does not have: which session reads the
+file, and why.
 
-### `modules/` — all 39, 14,360 lines
-| Module | Lines | Session | Why |
-|---|---:|---|---|
-| `silent.py` | 49 | **2** | **the most characteristic file** |
-| `config.py` | 230 | 2 | settings, secrets |
-| `secrets.py` | 85 | 2 | Docker secrets |
-| `rag.py` | 353 | **3** | RAG, small |
-| `doc_answers.py` | 743 | **6, 8** | the document path |
-| `vector_store.py` | 448 | **6** | Chroma, `_where` owner isolation |
-| `rag_optimizations.py` | 1,704 | 6 | first 200 lines; skim headings |
-| `request_context.py` | 41 | **7** | identity via contextvars |
-| `doc_identity.py` | 76 | **7** | who is asking |
-| `doc_scope.py` | 219 | **7** | per-owner scoping |
-| `security.py` | 443 | **8, 21** | upload protection |
-| `context_budget.py` | 126 | **9** | bounded history |
-| `grounding.py` | 256 | **9** | are the numbers sourced |
-| `citations.py` | 117 | **9, 21** | citations (see S4) |
-| `agent_tools.py` | 652 | **11** | the bounded tool loop |
-| `web_tools.py` | 337 | **11** | web search tool |
-| `mcp_client.py` | 108 | **11** | MCP client |
-| `llm_guard.py` | 670 | **12** | **rate limiting, LLMOps core** |
-| `model_tiers.py` | 157 | **12** | model choice |
-| `provider_client.py` | 136 | **12** | vendor SDK selection |
-| `memory.py` | 666 | **13** | conversation memory |
-| `websocket.py` | 398 | **14** | real-time chat |
-| `recording.py` | 476 | **19** | record/replay evals |
-| `auth.py` | 780 | **20** | JWT, generations, rotation |
-| `security_hardening.py` | 655 | **21** | headers, CORS, hardening |
-| `pii.py` | 154 | **21** | redaction |
-| `prometheus_metrics.py` | 659 | **24** | metrics middleware |
-| `monitoring.py` | 248 | **24** | logging |
-| `advanced_monitoring.py` | 419 | 24, optional | extended monitoring |
-| `database.py` | 441 | 22 sidebar | Postgres integration |
-| `pg_store.py` | 324 | 22 sidebar | durable conversations/messages |
-| `database_improvements.py` | 104 | 22 sidebar | health checks |
-| `redis_store.py` | 137 | 13, optional | UI conversation cache |
-| `routing.py` | 312 | **10** | intent routing for the chat path |
-| `prompt_rules.py` | 56 | 10, 12 | shared prompt rules |
-| `advanced_rag.py` | 854 | optional, after 6 | rearranging, sub-question, router, Langfuse |
-| `api_utils.py` | 261 | 4 sidebar | helpers extracted from `api.py` |
-| `cicd_improvements.py` | 460 | 26 sidebar | feature flags (live) + AB/deploy classes (never used) |
-| `__init__.py` | 6 | — | package marker |
-
-### `evals/` — 7 files
-| File | Lines | Session |
+| File | Session | Why there |
 |---|---:|---|
-| `dataset.jsonl` | 60 cases | **15** |
-| `checks.py` | 648 | **16** |
-| `gate.py` | 244 | **16** |
-| `judge.py` | 244 | **17** |
-| `run.py` | 1,428 | **18** |
-| `rag_eval.py` | 488 | 19, optional |
-| `rag/questions.jsonl` | 48 cases | 19, optional |
+| `README.md` | 1 | the claims, before you check them |
+| `api.py` | **2, 4** | the app; never read top to bottom |
+| `multi_agent.py` | **10, 11** | five specialists + the orchestrator + the tool loop |
+| `llama_agent1.py` | **14** | model wrapper + streaming loop |
+| `evals/checks.py`, `judge.py` | **16, 17** | the graders, then the thing that grades them |
+| `evals/run.py` | **18, 19** | regression detection and record/replay |
+| `modules/auth.py`, `security_hardening.py` | **20, 21** | identity, then the hardening |
+| `modules/monitoring.py`, `logging_utils.py`, `sla_monitor.py` | **24** | the nine observability findings |
+| `Dockerfile`, `docker-compose.yml` | **25** | the build and the system map |
+| `.github/workflows/main.yml` | **26** | the pipeline, and where it lied |
+| `docs/MY_ERRORS.md` | **22** | read your own mistakes |
+| `mcp_agents_server.py` | 11 | agents exposed as MCP tools |
+| `alembic.ini`, `migrations/` | 22 sidebar | DB migrations, SQLite-verified only |
 
-### Tests — 69 files
-Not a reading task. Read **one** test file per session, the one that covers the
-module you just read. `tests/conftest.py` line 45 (`journey`) is the fixture that
-boots the whole app with a fake LLM on in-memory SQLite — read it in Session 3
-and you will understand the rest.
-
-### Docs — 23 files
-Read: `ARCHITECTURE`, `REQUEST_FLOW`, `FILE_MAP`, `RUNNING_TESTS`, `GLOSSARY`,
-`EVAL_FINDINGS`, `SECURITY_FINDINGS`, **`MY_ERRORS`**, `CI_FINDINGS`,
-`OBSERVABILITY_FINDINGS`, `SLO`, `ROADMAP`, `CASE_STUDIES`, `AUDIT_OVERVIEW`,
-`AGENT_FINDINGS`, `RAG_FINDINGS`, `COVERAGE_API`, `CODE_QUALITY`, `DARK_MODULES`,
-`E2E_JOURNEY`, `MIGRATIONS`, `KUBERNETES_CHECKS` (last, or never), `README`.
-
-### Deliberately out of scope
-`k8s/` (30 YAML files, 87 objects), `config/grafana/`, `config/loki/`,
-`config/promtail/`, `config/nginx/` (beyond curiosity), `frontend/` (34 `.tsx`
-files, 0 tests — a decision, not a gap). Learn these **only if a role asks you to
-deploy or scale.** Nothing in the interview story depends on them.
-
----
+**Deliberately out of scope:** `k8s/` (parked by decision, see
+[`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md)), `frontend/` (0 tests, out of
+scope by the owner's decision), `docs/posts/` (removed - it was LinkedIn output).
 
 ## Traps, each one measured
 
