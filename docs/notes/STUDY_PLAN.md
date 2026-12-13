@@ -503,7 +503,7 @@ Saying these before anyone asks is what separates an engineer from a salesperson
 
 ## Which file to read in which session
 
-**The canonical file map is [`FILE_MAP.md`](FILE_MAP.md)** - all 39 modules, the
+**The canonical file map is [`FILE_MAP.md`](../FILE_MAP.md)** - all 39 modules, the
 frontend routes, the tests, `config/`. It used to be duplicated here with a
 session column, and the copy had drifted: it said 69 test files when there were
 70 and 23 docs when there were 27. Two maps of the same tree is how a reader
@@ -529,7 +529,7 @@ file, and why.
 | `alembic.ini`, `migrations/` | 22 sidebar | DB migrations, SQLite-verified only |
 
 **Deliberately out of scope:** `k8s/` (parked by decision, see
-[`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md)), `frontend/` (0 tests, out of
+[`KUBERNETES_CHECKS.md`](../KUBERNETES_CHECKS.md)), `frontend/` (0 tests, out of
 scope by the owner's decision), `docs/posts/` (removed - it was LinkedIn output).
 
 ## Traps, each one measured

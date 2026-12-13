@@ -729,10 +729,13 @@ It happened while the list was being assembled: 16 was reserved for a candidate 
 was later merged into Finding 15 (both were about the same daily-quota wall seen from two
 angles — the per-minute meter and the daily cap), and the renumber never got done.
 
-**So the honest count is 19, and the highest number is 20.** Anyone counting the headings will
-get 19; anyone reading "Finding 20" will assume 20 exist. Both are right about what they saw.
-The count used in the README and in [`CASE_STUDIES.md`](CASE_STUDIES.md) is therefore **19**,
-and it is stated as 19 everywhere.
+**So the count is 20 findings, and the highest number is 21.** The gaps are 16 (explained
+above) and the jump from 20 to 21, which exists because two different findings were both
+numbered 20 for a while - the floors one at section 20 and the drift one appended at the end.
+The drift one is now **Finding 21**.
+
+Counting the headings gives 20. Reading the highest number gives 21. That is correct and
+intended: **20 findings, numbered 1-15, 17-21, with no 16.**
 
 This is left as a numbered gap on purpose rather than silently renumbered: renumbering 17–20
 would invalidate every cross-reference in this document, the README's 39-row bugs table, and
@@ -1211,7 +1214,7 @@ were graded it is **80.7%**. Both are in the report; the raw one is the conserva
 
 ---
 
-## FINDING 20 — Thirteen green nights in a row, and the thing got worse
+## FINDING 21 — Thirteen green nights in a row, and the thing got worse
 
 **This one is different from the other nineteen.** Every finding above was found by
 reading code or re-running a case. This one was found by **looking at the history**
