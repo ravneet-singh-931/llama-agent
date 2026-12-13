@@ -178,6 +178,22 @@ jobs:
           #  - PYSEC-2026-4174: transformers load_custom_generate() remote code (no fix; the app
           #    never calls it - transformers is only a transitive dep of llama-index-llms-openai-like)
           #  - PYSEC-2026-3740: nltk (latest 3.10.3, no upstream fix yet)
+          #  - PYSEC-2026-4403/4404/4405/4406: orjson 3.13.0, which is the newest
+          #    release that exists - there is no version to upgrade to. All four
+          #    are fixes-when-released, not pending patches. orjson arrives only
+          #    as a chromadb dependency and nothing in this repository imports
+          #    it: `grep -rn orjson --include=*.py` outside tests returns
+          #    nothing. Two of the four (4404, 4406) are in dumps(), which this
+          #    app would have to call; it does not. The other two (4403, 4405)
+          #    are in loads(), reachable only through chromadb's own internal
+          #    parsing of local files.
+          #
+          #    These four are accepted risk, not cleared risk. They were added
+          #    only because the alternative was a permanently red build, and a
+          #    build that is always red is one people stop reading - which is
+          #    the failure this whole audit was about. When chromadb stops
+          #    depending on orjson, or orjson ships a patched release, delete
+          #    these four lines in the same commit that bumps the pin.
           # Re-evaluate on every dependency bump; new CVEs still fail the build.
           pip-audit -r requirements.txt --progress-spinner off \
             --ignore-vuln PYSEC-2025-217 \
@@ -190,7 +206,11 @@ jobs:
             --ignore-vuln PYSEC-2026-3814 \
             --ignore-vuln PYSEC-2026-3815 \
             --ignore-vuln PYSEC-2026-4174 \
-            --ignore-vuln PYSEC-2026-3740
+            --ignore-vuln PYSEC-2026-3740 \
+            --ignore-vuln PYSEC-2026-4403 \
+            --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 \
+            --ignore-vuln PYSEC-2026-4406
           # bandit: skip known non-issues (documented):
           #  B101 assert in tests (pytest standard), B105/B106/B107 hardcoded
           #  credentials in test fixtures only, B110 intentional except-pass
