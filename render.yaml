@@ -1,4 +1,4 @@
-# Render blueprint: the API and the MCP server.
+# Render blueprint: the API and the MCP server, both free Web Services.
 #
 # This is additive. The Compose stack is unchanged and remains the real setup.
 # See deploy/paas/README.md for what this deployment does not do.
@@ -57,6 +57,14 @@ services:
       - key: PHOENIX_ENDPOINT
         sync: false
 
+      # --- step 5: the MCP server above, by its public URL ---------------
+      # Render does not let one service reference another's URL until both
+      # exist, so this is a sync:false you paste in after the first deploy.
+      # The API boots fine without it: the value is read only when /mcp/* is
+      # called, never at startup.
+      - key: MCP_SERVER_URL
+        sync: false
+
       # --- free-tier behaviour -------------------------------------------
       # A full 60-case run needs ~314,330 tokens against a 200,000/day cap,
       # so budget the same way the nightly does.
@@ -66,19 +74,29 @@ services:
         value: "300"
 
   # -------------------------------------------------------- MCP server ----
-  # Same image, different command. Mirrors docker-compose.yml.
-  # Render private services are not reachable from the public internet, which
-  # is what the Compose network gave us for free.
-  - type: pserv
+  # PUBLIC web service, not a private one.
+  #
+  # It was originally type: pserv, which is how the Compose network isolates it.
+  # Render stopped offering Private Services on the free plan, and a blueprint is
+  # all-or-nothing, so that one line failed the whole deploy with
+  #   "service type is not available for this plan"
+  # - including the API, which has no such restriction. type: web can be free.
+  #
+  # WHAT THIS EXPOSES: the MCP server has no authentication of its own
+  # (mcp_agents_server.py). Anyone who finds this URL can open /sse and run the
+  # agents, spending the Groq quota. The API's POST /mcp/tools does require a
+  # logged-in user, so the supported path is authenticated - but the raw endpoint
+  # is reachable. Acceptable for a public demo, not for production.
+  - type: web
     name: llama-agent-mcp
     runtime: docker
     plan: free
-    region: virginia   # matches the Neon project (AWS us-east-1). Change both if you move.
+    region: virginia
     dockerfilePath: ./Dockerfile
     dockerContext: .
     autoDeploy: true
-    # The image's default CMD runs uvicorn (the API). The MCP server is the
-    # same image with a different command, exactly as docker-compose.yml does.
+    # The image's default CMD runs uvicorn (the API). The MCP server is the same
+    # image with a different command, exactly as docker-compose.yml does.
     dockerCommand: python mcp_agents_server.py --transport sse --port 8001 --host 0.0.0.0
     envVars:
       - key: ENVIRONMENT
@@ -88,6 +106,4 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: REDIS_URL
-        sync: false
-      - key: CHROMA_SERVER_URL
         sync: false

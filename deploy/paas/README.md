@@ -11,7 +11,7 @@ run this repository the documented way, ignore everything here.
 
 | | Compose (the real one) | `deploy/paas/` (this folder) |
 |---|---|---|
-| **Services** | all 13 | 10 hosted, 3 skipped |
+| **Services** | all 13 | 10 hosted, 3 not deployed |
 | **Cost** | $0 locally / ~$5-7 a month on one VPS | $0 |
 | **Setup time** | one command | 8 signups, roughly 2 hours |
 | **Monitoring** | Prometheus + Grafana + Loki, yours | Grafana Cloud free tier |
@@ -26,12 +26,12 @@ reduced deployment, and every reduction is listed below rather than hidden.
 
 ## What runs where
 
-Ten hosted, three skipped. Nothing is deleted; the skipped three still run in Compose.
+Ten hosted, three not deployed. Nothing is deleted; the three still run in Compose.
 
 | # | Service | Platform | Free tier | Reached by |
 |---|---|---|---|---|
 | 1 | **api** | Render (Docker Web Service) | yes, sleeps 15 min | public HTTPS URL |
-| 2 | **mcp-server** | Render (Private Service) | yes | `MCP_SERVER_URL` |
+| 2 | **mcp-server** | Render **Web Service** (public) | yes | `MCP_SERVER_URL` |
 | 3 | **frontend** | Vercel | yes, generous | `NEXT_PUBLIC_API_URL` |
 | 4 | **postgres** | Neon | 0.5 GB | `DATABASE_URL` |
 | 5 | **redis** | Upstash | 10k commands/day | `REDIS_URL` (`rediss://`, TLS) |
@@ -41,7 +41,7 @@ Ten hosted, three skipped. Nothing is deleted; the skipped three still run in Co
 | 9 | **loki** | **Grafana Cloud** | 50 GB logs | platform log drain |
 | 10 | **phoenix** | Arize Phoenix Cloud | yes | `PHOENIX_ENDPOINT` |
 
-| Skipped | Why |
+| Not deployed | Why |
 |---|---|
 | `nginx` | Vercel and Render terminate TLS and route for you |
 | `promtail` | The platform already ships logs; a log drain replaces it |
@@ -65,7 +65,7 @@ caused it.
 | **2** | Upstash -> Redis | you have a `rediss://` URL |
 | **3** | Render -> API | `https://<your-api>/health` returns OK |
 | **4** | Chroma host -> vector store | `/health` still OK and RAG returns results |
-| **5** | Render -> MCP server | internal URL resolves from the API |
+| **5** | Render -> MCP server | its public URL responds, and the API's `/mcp/status` lists its tools |
 | **6** | Vercel -> frontend | the UI loads and can log in |
 | **7** | Grafana Cloud -> Prometheus + Grafana | a dashboard shows `llama_agent_*` metrics |
 | **8** | Phoenix Cloud -> traces | a span appears for one chat request |
@@ -74,7 +74,7 @@ Each step's exact fields are in [`SETUP.md`](SETUP.md).
 
 ---
 
-## Four things that will break, and why
+## Five things that will break, and why
 
 **1. Uploads vanish on redeploy.** Render's free tier has no persistent disk. Compose
 bind-mounts `./uploads`, and this deployment has nowhere to put it. Documents must live
@@ -91,7 +91,15 @@ nothing, and `modules/memory` silently falls back to a per-process JSON file - s
 appear to work in a demo and are lost on the next request. The fallback is intentional;
 the silence is the trap.
 
-**4. The API warms the ONNX reranker on boot, and free tiers sleep.** First request
+**4. The MCP server is public and has no auth of its own.** It was a Render *private*
+service in the first draft; Render stopped offering those free, and a blueprint is
+all-or-nothing, so one line failed the entire deploy. It now runs as a free **web**
+service. `mcp_agents_server.py` has no authentication: anyone who finds the URL can
+open `/sse` and spend the Groq quota. The API's `POST /mcp/tools` does require a
+logged-in user, so the supported path is authenticated - the raw endpoint is not.
+Acceptable for a public demo; not for production.
+
+**5. The API warms the ONNX reranker on boot, and free tiers sleep.** First request
 after 15 idle minutes takes roughly 50 s of wake-up plus the warm-up. A visitor clicking
 a portfolio link cold sees a page that looks dead. There is no fix on the free tier;
 either accept it or pay $7 a month.

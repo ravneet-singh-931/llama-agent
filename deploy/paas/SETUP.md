@@ -135,18 +135,35 @@ upload followed by a question returns an answer that cites the file.
 
 ---
 
-## Step 5 - MCP server
+## Step 5 - MCP server (public web service)
 
-The blueprint already defines it as a **private service** - not reachable from the
-internet, which is the property the Compose network gave you for free.
+**Render stopped offering Private Services on the free plan**, and a blueprint is
+all-or-nothing, so `type: pserv` failed the entire deploy with
+`service type is not available for this plan` - the API included. It now runs as a
+free **web** service: same image, same command, no plan restriction.
 
-1. In the Render dashboard, copy the private service's internal address.
-2. Set `MCP_SERVER_URL` on the API service.
+1. Wait for both services to show **Live** in the blueprint.
+2. Copy the MCP service URL: `https://llama-agent-mcp.onrender.com`
+3. On the **API** service, set `MCP_SERVER_URL`:
 
-**Check:** the API log shows the MCP connection on boot. Agent tools that route
-through MCP now work.
+   ```
+   https://llama-agent-mcp.onrender.com/sse
+   ```
 
----
+   The `/sse` suffix matters - it is the transport path, not the root.
+4. Redeploy the API.
+
+**Check:** open `https://YOUR-API.onrender.com/mcp/status`. You should get JSON with
+`"connected": true` and a list of five tools.
+
+> **The API boots without this.** `MCP_SERVER_URL` is read when `/mcp/*` is called,
+> never at startup (`modules/mcp_client.py:29`), so a wrong value costs you a 5 s
+> timeout on one endpoint, not a failed deploy.
+>
+> **Exposure, stated plainly:** `mcp_agents_server.py` has no authentication. Anyone
+> with the URL can open `/sse` and run agents on your Groq quota. `POST /mcp/tools`
+> on the API does require a logged-in user, so demo it there rather than against the
+> raw endpoint.
 
 ## Step 6 - Vercel (the frontend)
 
