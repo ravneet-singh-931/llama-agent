@@ -19,3 +19,22 @@ datasources:
     access: proxy
     url: http://loki:3100
     editable: true
+
+  # ---- Phoenix (LLM traces) ----
+  # docker-compose runs Phoenix (service 12) and the app exports spans to it,
+  # but there was no datasource, so its traces were reachable only by opening
+  # http://localhost:6006 directly. Phoenix and Grafana share the "monitoring"
+  # network, so the container name resolves.
+  #
+  # Deliberately a plain Prometheus datasource, not the Arize trace plugin.
+  # That plugin is not installed (grafana 10.4.0 with no GF_INSTALL_PLUGINS)
+  # and an unknown type in this file fails datasource provisioning for the
+  # whole file - which would take Prometheus and Loki down with it. Phoenix
+  # exposes its own metrics over an OpenTelemetry/HTTP surface, so a Prometheus
+  # datasource pointing at it is safe, ships today, and can be upgraded to the
+  # trace plugin later by installing the plugin first.
+  - name: Phoenix
+    type: prometheus
+    access: proxy
+    url: http://phoenix:6006
+    editable: true
