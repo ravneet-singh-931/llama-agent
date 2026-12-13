@@ -73,7 +73,7 @@ passed, 6 skipped, 0 xfailed, 88.82% against an 85% gate.
 | 5 | **Security & multi-tenancy** (~1,900 lines, 5 modules) | [`SECURITY_FINDINGS.md`](SECURITY_FINDINGS.md) | **4** | ✅ **DONE** — S1 corrected the README in three places; S4 open and stated |
 | 6 | **Dark modules** (4,629 lines, 12 files) | [`DARK_MODULES.md`](DARK_MODULES.md) | **23 dead names** | ✅ **DONE** — premise was wrong: all 11 are imported by live code |
 | 7 | **k8s / Docker** (30 YAML files / 87 objects, 13 compose services) | [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md) | **8 checks** | ✅ **DONE** — re-audited 2026-11-13, which caught one wrong claim |
-| 8 | **Publishing** (posts 1–4 written) | `docs/posts/` | 4 posts | ⏸ **UNPUBLISHED** — the user's decision, not work outstanding |
+| 8 | **Publishing** (posts 1–6 shipped) | `docs/charts/` | 6 posts | ✅ **DONE** — post texts were working drafts and are removed; the slides are kept |
 | 9 | **The audit itself** (13 parts) | [`AUDIT_OVERVIEW.md`](AUDIT_OVERVIEW.md) | 13 parts | ✅ **DONE** — see below |
 | 10 | **Code quality** (env vars, silent handlers, dead files) | [`CODE_QUALITY.md`](CODE_QUALITY.md) | 8 | ✅ **DONE** |
 | 11 | **CI** (what it claimed vs what it ran) | [`CI_FINDINGS.md`](CI_FINDINGS.md) | 8 | ✅ **DONE** |

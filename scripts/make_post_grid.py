@@ -126,7 +126,7 @@ def build(outdir: str) -> str:
 
 
 if __name__ == "__main__":
-    out = sys.argv[1] if len(sys.argv) > 1 else "docs/posts/img"
+    out = sys.argv[1] if len(sys.argv) > 1 else "docs/charts"
     p = build(out)
     print(p)
     print(f"  {os.path.getsize(p):,} bytes")

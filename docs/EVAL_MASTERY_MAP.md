@@ -388,7 +388,7 @@ they are the two blocks an interviewer would probe.
 - `evals/rag_eval.py` detail (Part 6 lists its tests, but the file itself is a
   second series)
 - Anything outside the eval area — model code, API, k8s, observability
-- The post drafts themselves (`docs/posts/`)
+- The post drafts themselves (removed from the repo; slides kept in `docs/charts/`)
 
 **Cross-reference:** `docs/EVAL_POST_INVENTORY.md` is the *postable material*.
 This file is the *learning route*. They share findings but not structure.

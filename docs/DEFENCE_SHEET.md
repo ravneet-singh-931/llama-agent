@@ -362,7 +362,7 @@ OBSERVABILITY (451) · RAG (372) · KUBERNETES_CHECKS (366) · AGENT (271) ·
 CI_FINDINGS (192) · CODE_QUALITY · COVERAGE_API.
 Orientation: `AUDIT_OVERVIEW`, `REQUEST_FLOW`, `FILE_MAP`, `GLOSSARY`, `SLO`,
 `ROADMAP`, `CASE_STUDIES`, `RUNNING_TESTS`, `MIGRATIONS`, `E2E_JOURNEY`.
-**Plus `docs/posts/` with two real charts** and `docs/screenshots/` with four.
+**Plus `docs/charts/` with two real charts** (and the post slides) and `docs/screenshots/` with four.
 
 ---
 
@@ -491,7 +491,7 @@ claim, and claims drift from the artefact.*
 1. **"A monitoring control that cannot fail is indistinguishable from one that
    passed."** — the 9-for-9 table. Strongest single idea in the repo.
 2. **"My eval suite published 35%. The real number was 72.4%."** — with
-   `docs/posts/img/number_trail_chart.png`, which already exists as a chart.
+   `docs/charts/number_trail_chart.png`, which already exists as a chart.
 3. **"Instrumentation returned no error and produced zero spans."** — the Phoenix
    `middleware_stack` teardown. Immediately useful to other engineers.
 4. **"We cut memory 3× and changed nothing else."** — the unchanged hit@1/3/6/MRR row.
@@ -505,6 +505,6 @@ are checkable in the repo.
 
 ## The one figure that has a chart already
 
-`docs/posts/img/number_trail_chart.png` — seven real runs, same harness. Blue = pass
+`docs/charts/number_trail_chart.png` — seven real runs, same harness. Blue = pass
 rate over 60 cases; green = rate over cases that actually ran; the shaded gap is what
 the daily quota ate before grading. That gap **is** the thesis of the whole project.

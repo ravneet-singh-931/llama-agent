@@ -93,5 +93,5 @@ d.text((90, 1042),
        "not my agent.",
        font=f(REG, 27), fill=WHITE)
 
-img.save("docs/posts/img/post02-sample-size-dark.png")
-print("wrote docs/posts/img/post02-sample-size-dark.png", img.size)
+img.save("docs/charts/post02-sample-size-dark.png")
+print("wrote docs/charts/post02-sample-size-dark.png", img.size)
