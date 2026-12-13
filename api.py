@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import re
+import socket
 import sys
 import time
 import uuid
@@ -647,18 +648,41 @@ async def lifespan(app: FastAPI):
     # Phoenix tracing (OTel auto-instruments FastAPI, httpx, etc.)
     # batch=True uses a BatchSpanProcessor (recommended for production) instead
     # of the default SimpleSpanProcessor.
+    # The default is the Compose service name. On a PaaS that name does not
+    # exist, and registering against it is *strictly worse than not registering*:
+    # register_phoenix() succeeds because it only builds the exporter, then every
+    # span fails at export time and the BatchSpanProcessor retries forever -
+    # three WARN/ERROR lines every few seconds, burying the request log. The
+    # except block below never fires, because nothing raised.
+    #
+    # So: resolve the host first, and skip registration when it cannot exist.
+    # PHOENIX_ENDPOINT set to a real collector still works exactly as before.
+    _phoenix_endpoint = os.getenv("PHOENIX_ENDPOINT", "http://phoenix:6006/v1/traces")
+    _phoenix_reachable = True
     try:
-        from phoenix.otel import register as register_phoenix
-        # The default is the Compose service name, so an unchanged deployment
-        # behaves exactly as before. Set PHOENIX_ENDPOINT to point at a hosted
-        # collector (Phoenix Cloud, or any OTLP/HTTP endpoint) instead.
-        _phoenix_endpoint = os.getenv(
-            "PHOENIX_ENDPOINT", "http://phoenix:6006/v1/traces"
+        from urllib.parse import urlparse
+
+        _phoenix_host = urlparse(_phoenix_endpoint).hostname
+        if _phoenix_host:
+            socket.getaddrinfo(_phoenix_host, None)
+    except OSError as _e:
+        _phoenix_reachable = False
+        print(
+            f"⚠️  Phoenix tracing skipped: {_phoenix_host} does not resolve "
+            f"({_e.strerror or _e}). Set PHOENIX_ENDPOINT to a reachable "
+            f"collector to enable tracing."
         )
-        register_phoenix(endpoint=_phoenix_endpoint, auto_instrument=True, batch=True)
-        print("📡 Phoenix tracing active (batch processor)")
-    except Exception as e:
-        print(f"⚠️  Phoenix tracing unavailable: {e}")
+
+    if _phoenix_reachable:
+        try:
+            from phoenix.otel import register as register_phoenix
+
+            register_phoenix(
+                endpoint=_phoenix_endpoint, auto_instrument=True, batch=True
+            )
+            print(f"📡 Phoenix tracing active → {_phoenix_endpoint}")
+        except Exception as e:
+            print(f"⚠️  Phoenix tracing unavailable: {e}")
 
     # Instrument the FastAPI app itself so EVERY request (chat, health, auth...)
     # becomes a trace in Phoenix. The phoenix `auto_instrument` flag only wires
