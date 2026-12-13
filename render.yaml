@@ -54,6 +54,11 @@ services:
         value: "1"
 
       # --- step 8: hosted trace collector --------------------------------
+      # Point at the Phoenix service above once it deploys:
+      #   https://llama-agent-phoenix.onrender.com/v1/traces
+      # The /v1/traces suffix is required - it is the OTLP HTTP path.
+      # Left blank, api.py now skips tracing entirely instead of retrying a
+      # hostname that cannot resolve (see the getaddrinfo guard).
       - key: PHOENIX_ENDPOINT
         sync: false
 
@@ -64,6 +69,45 @@ services:
       # called, never at startup.
       - key: MCP_SERVER_URL
         sync: false
+
+  # ------------------------------------------------------ Phoenix (traces) ----
+  # Prebuilt image, not a Dockerfile build. Four facts were checked before
+  # writing this, because each one has already cost a deploy on this project:
+  #
+  #   1. runtime: image is allowed on plan: free (Render blueprint reference).
+  #   2. The `image` field is an object: image.url, not a bare string.
+  #   3. The production image is DISTROLESS - no shell. `sh -c '...'` would fail,
+  #      so there is no dockerCommand here. The image's own CMD already runs
+  #      `-m phoenix.server.main serve`, which is what we want.
+  #   4. Phoenix reads PHOENIX_PORT, not $PORT. That is the same class of bug as
+  #      the MCP server's 8001-vs-$PORT. Here it is harmless: the image sets
+  #      PHOENIX_HOST=:: (dual-stack), so it listens on every interface, and
+  #      Render detects the open port and routes to it. Nothing to override.
+  #
+  # Storage: SQLite in the container's temp dir. Traces are lost when Render
+  # restarts the service (free tier sleeps after 15 min, and every deploy is a
+  # fresh container). Acceptable for a demo; set PHOENIX_SQL_DATABASE_URL at
+  # another Postgres to persist. Do NOT point it at the app's Neon database -
+  # Phoenix would create its own tables beside the app's.
+  #
+  # Exposure: no authentication. Anyone with the URL can read every trace, which
+  # includes prompts and completions. Same trade-off as the MCP service.
+  - type: web
+    name: llama-agent-phoenix
+    runtime: image
+    image:
+      url: docker.io/arizephoenix/phoenix:version-16.0.0
+    plan: free
+    region: virginia
+    autoDeploy: true
+    envVars:
+      # Keep traces bounded so the SQLite file cannot grow without end.
+      - key: PHOENIX_DEFAULT_RETENTION_POLICY_DAYS
+        value: "7"
+      # No outbound calls for Google Fonts / telemetry. The container should
+      # not need the public internet to serve the UI.
+      - key: PHOENIX_ALLOW_EXTERNAL_RESOURCES
+        value: "false"
 
       # --- free-tier behaviour -------------------------------------------
       # A full 60-case run needs ~314,330 tokens against a 200,000/day cap,
