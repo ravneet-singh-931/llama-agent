@@ -103,3 +103,34 @@ def test_dashboard_uses_a_datasource_variable():
     assert "datasource" in names
     for panel in dash["panels"]:
         assert panel["datasource"]["uid"] == "${datasource}"
+
+
+def test_error_panel_says_zero_rather_than_nothing():
+    """A healthy service must not render as 'No data' on the error panel.
+
+    Discovered on the live dashboard: HTTP 5xx read "No data" while everything
+    was fine, because a counter with no 5xx samples produces no series and
+    `sum(rate(...))` therefore returns an empty result. "No data" and "no
+    errors" are the same picture on screen and opposite meanings.
+
+    `or vector(0)` is the standard PromQL idiom for this. The trade-off - a flat
+    zero also looks like a dead scrape - is stated in the panel description
+    rather than hidden, and is checked here too.
+    """
+    panel = next(p for p in _dashboard()["panels"] if p["title"] == "HTTP 5xx / sec")
+    expr = panel["targets"][0]["expr"]
+    assert "or vector(0)" in expr, expr
+    assert "scrape" in panel["description"].lower(), (
+        "the description must warn that a dead scrape also reads zero"
+    )
+
+
+def test_liveness_panels_are_not_forced_to_zero():
+    """Requests/sec must go blank when nothing is scraped.
+
+    Forcing this one to zero would hide a service that stopped being called, or
+    a scrape that stopped working. Only the panels where zero IS the healthy
+    answer get the `or vector(0)` treatment.
+    """
+    panel = next(p for p in _dashboard()["panels"] if p["title"] == "Requests / sec")
+    assert "or vector(0)" not in panel["targets"][0]["expr"]

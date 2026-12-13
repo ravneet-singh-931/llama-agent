@@ -89,7 +89,7 @@
     {
       "type": "stat",
       "title": "HTTP 5xx / sec",
-      "description": "Server errors. Any sustained value above zero is a real incident - this is the panel an alert should fire on.",
+      "description": "Server errors per second. Any sustained value above zero is a real incident - this is the panel an alert should fire on. The query ends in 'or vector(0)' so that a healthy service reads 0 rather than 'No data': silence and zero must not look the same on a panel whose job is to reassure. The trade-off is that a flat 0 is also what you would see if scraping stopped entirely, so treat *every panel going blank at once* - not this one alone - as the signal that the scrape is down.",
       "gridPos": {
         "h": 5,
         "w": 3,
@@ -106,7 +106,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(llama_agent_http_responses_total{status_code=~\"5..\"}[5m]))",
+          "expr": "sum(rate(llama_agent_http_responses_total{status_code=~\"5..\"}[5m])) or vector(0)",
           "refId": "A",
           "editorMode": "code",
           "range": false,
