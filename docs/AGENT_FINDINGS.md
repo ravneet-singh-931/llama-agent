@@ -463,7 +463,7 @@ and at least one pair that differs in exactly one thing.
 
 ---
 
-# Findings F13–F143 (moved from `diagrams/`)
+# Findings F13–F142 (moved from `diagrams/`)
 
 These 97 findings were recorded inside the session reference files in
 `diagrams/SESSION*_REFERENCE.md`, one table per session. Nothing else in the

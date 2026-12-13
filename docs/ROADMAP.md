@@ -66,10 +66,10 @@ passed, 6 skipped, 0 xfailed, 88.82% against an 85% gate.
 
 | # | Part | Document | Findings | Status |
 |---|---|---|---|---|
-| 1 | **Eval harness** (2,717 lines) | [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | **19** | ✅ **DONE** — plus record/replay, so a run is reproducible for 0 tokens |
-| 2 | **Agents** (5 specialists + team) | [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | **5 fixed, 4 known** | ✅ **DONE** — none of the four can bite a user today; see *Where this stands* below |
+| 1 | **Eval harness** (2,717 lines) | [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | **23 rows** (+19 prose findings) | ✅ **DONE** — plus record/replay, so a run is reproducible for 0 tokens |
+| 2 | **Agents** (5 specialists + team) | [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | **13 prose + 97 rows** | ✅ **DONE** — none of the four can bite a user today; see *Where this stands* below |
 | 3 | **Observability** (Prometheus/Grafana/Phoenix) | [`OBSERVABILITY_FINDINGS.md`](OBSERVABILITY_FINDINGS.md) | **4** | ✅ **DONE** — tracing overhead measured: ~5 µs/span |
-| 4 | **RAG** (`rag_optimizations` 1,703 lines — largest module) | [`RAG_FINDINGS.md`](RAG_FINDINGS.md) | 6 | ✅ **DONE** — retrieval table with three negative results, plus R6: the CI gate could not see the reranker |
+| 4 | **RAG** (`rag_optimizations` 1,703 lines — largest module) | [`RAG_FINDINGS.md`](RAG_FINDINGS.md) | **10 rows** (+7 prose) | ✅ **DONE** — retrieval table with three negative results, plus R6: the CI gate could not see the reranker |
 | 5 | **Security & multi-tenancy** (~1,900 lines, 5 modules) | [`SECURITY_FINDINGS.md`](SECURITY_FINDINGS.md) | **4** | ✅ **DONE** — S1 corrected the README in three places; S4 open and stated |
 | 6 | **Dark modules** (4,629 lines, 12 files) | [`DARK_MODULES.md`](DARK_MODULES.md) | **23 dead names** | ✅ **DONE** — premise was wrong: all 11 are imported by live code |
 | 7 | **k8s / Docker** (30 YAML files / 87 objects, 13 compose services) | [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md) | **8 checks** | ✅ **DONE** — re-audited 2026-11-13, which caught one wrong claim |

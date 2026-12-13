@@ -1330,7 +1330,7 @@ Full write-up: `docs/DRIFT_FINDING.md`. Reproduce:
 
 ---
 
-# Findings F106–F142 (moved from `diagrams/`)
+# Findings F106–F143 (moved from `diagrams/`)
 
 These 23 findings were recorded inside the session reference files in
 `diagrams/SESSION*_REFERENCE.md`, one table per session. Nothing else in the

@@ -486,20 +486,16 @@ claim, and claims drift from the artefact.*
 
 ---
 
-## Part 7 — If you post, post these five (in this order)
+## Part 7 — What to post
 
-1. **"A monitoring control that cannot fail is indistinguishable from one that
-   passed."** — the 9-for-9 table. Strongest single idea in the repo.
-2. **"My eval suite published 35%. The real number was 72.4%."** — with
-   `docs/charts/number_trail_chart.png`, which already exists as a chart.
-3. **"Instrumentation returned no error and produced zero spans."** — the Phoenix
-   `middleware_stack` teardown. Immediately useful to other engineers.
-4. **"We cut memory 3× and changed nothing else."** — the unchanged hit@1/3/6/MRR row.
-5. **"Our reranker improved a metric that doesn't affect the answer."** — the negative
-   results table.
+**Moved.** The five ideas that used to be listed here are a subset of
+[`EVAL_POST_INVENTORY.md`](EVAL_POST_INVENTORY.md), which has 29 entries (A1-D6)
+with the evidence for each, the exact phrasing that must not be quoted, and a
+queue showing which have shipped. Keeping a second, older list here would mean
+two answers to "what do I post next" and no way to tell which is current.
 
-Each is one idea, one number, one artefact. None of them claims discovery. All five
-are checkable in the repo.
+Start at [`EVAL_POST_INVENTORY.md`](EVAL_POST_INVENTORY.md), then come back to
+Part 5 above for what a senior will attack.
 
 ---
 

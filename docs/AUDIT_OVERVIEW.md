@@ -146,14 +146,12 @@ class name.**
 
 ## Part 7 — Per-folder verdict
 
-| Folder | Verdict |
-|---|---|
-| `modules/` | Audited, heavily tested, dead code removed |
-| `api.py` | Split partially (5 commits), remaining split deferred, 55.5% covered |
-| `evals/` | 19 findings, all with proof |
-| `k8s/` | Out of scope by decision; `KUBERNETES_CHECKS.md` records what was verified |
-| `frontend/` | **0 tests across 34 `.tsx` files** — out of scope by the owner's decision |
-| `scripts/`, `config/` | Audited, correct |
+**Moved to [`ROADMAP.md`](ROADMAP.md)**, which carries the current status of all
+15 parts with the finding count and the reason beside each. This page records
+the audit in the order it happened; ROADMAP answers "where does it stand now".
+Keeping a second verdict table here meant two tables that drifted apart - the
+one that used to sit here still described `api.py` as 55.5% covered long after
+it reached 74%.
 
 ---
 
@@ -249,6 +247,6 @@ See [`ROADMAP.md`](ROADMAP.md). Current order:
 | Tests | **1267 passed, 6 skipped, 0 xfailed** |
 | `api.py` coverage | **74%** (was 46% when this audit started) |
 | Repo coverage (CI scope `--cov=.`) | **89%**, gate at **85** |
-| Test files | 67 |
+| Test files | **70** |
 | Frontend tests | **0 across 34 `.tsx` files** (out of scope by decision) |
-| CI | 7 jobs, all green; 3 deploy jobs skipped on purpose |
+| CI | **10 jobs**, all green; the 2 deploy jobs run and then skip every cluster step |
