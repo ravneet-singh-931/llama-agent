@@ -97,7 +97,11 @@ services:
     autoDeploy: true
     # The image's default CMD runs uvicorn (the API). The MCP server is the same
     # image with a different command, exactly as docker-compose.yml does.
-    dockerCommand: python mcp_agents_server.py --transport sse --port 8001 --host 0.0.0.0
+    # Port 8000, not 8001. Render routes the public URL to the port the image
+    # EXPOSEs (8000), and the container was listening on 8001 - so the URL
+    # answered nothing and the API reported "MCP server unreachable".
+    # The script also reads $PORT now, so either mechanism is enough.
+    dockerCommand: python mcp_agents_server.py --transport sse --port 8000 --host 0.0.0.0
     envVars:
       - key: ENVIRONMENT
         value: production

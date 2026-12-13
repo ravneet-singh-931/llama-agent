@@ -66,7 +66,7 @@ then the default — so setting either form works.
 | `MCP_SERVER_URL` | MCP agent server base URL (SSE) | `http://mcp-server:8001/sse` (k8s: `http://llama-agent-mcp-server-service:8001/sse`) |
 
 The full agent list — token budgets per specialist, handoff sizes, cache TTLs — is
-in [`.env.example`](../.env.example), which documents 129 variables with the file
+in [`.env.example`](../.env.example), which documents 130 variables with the file
 that reads each one.
 
 ## Observability
@@ -75,6 +75,7 @@ that reads each one.
 |---|---|---|
 | `METRICS_ALLOW_PROXIED` | `1` = serve `/metrics` even through a proxy (off: proxied requests get 404) | `0` |
 | `SSL_CN` | Common name for the auto-generated self-signed Nginx cert | `localhost` |
+| `PORT` | Port the MCP agent server binds when `--port` is not passed. PaaS platforms inject it; if the container ignores it, the public URL answers nothing. Compose passes `--port` explicitly, so it has no effect there | `8001` |
 | `PHOENIX_ENDPOINT` | OTLP/HTTP endpoint traces are sent to. Defaults to the Compose service name, so Compose is unaffected. Point it at a hosted collector when the API runs outside Compose | `http://phoenix:6006/v1/traces` |
 
 ## Cloud / deploy flags
