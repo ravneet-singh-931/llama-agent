@@ -39,7 +39,7 @@ Ten hosted, three not deployed. Nothing is deleted; the three still run in Compo
 | 7 | **prometheus** | **Grafana Cloud** (managed Prometheus) | 10k series | scrapes your public `/metrics` |
 | 8 | **grafana** | **Grafana Cloud** | included with 7 | import `config/grafana/` |
 | 9 | **loki** | **Grafana Cloud** | 50 GB logs | platform log drain |
-| 10 | **phoenix** | Arize Phoenix Cloud | yes | `PHOENIX_ENDPOINT` |
+| 10 | **phoenix** | Render Web Service (self-hosted image) | yes | `PHOENIX_ENDPOINT` |
 
 | Not deployed | Why |
 |---|---|
@@ -68,7 +68,7 @@ caused it.
 | **5** | Render -> MCP server | its public URL responds, and the API's `/mcp/status` lists its tools |
 | **6** | Vercel -> frontend | the UI loads and can log in |
 | **7** | Grafana Cloud -> Prometheus + Grafana | a dashboard shows `llama_agent_*` metrics |
-| **8** | Phoenix Cloud -> traces | a span appears for one chat request |
+| **8** | Phoenix (self-hosted) -> traces | a span appears for one chat request |
 
 Each step's exact fields are in [`SETUP.md`](SETUP.md).
 

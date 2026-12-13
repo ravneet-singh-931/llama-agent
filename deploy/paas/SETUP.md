@@ -212,23 +212,43 @@ is not deployed; there is no host to run it on.
 
 ---
 
-## Step 8 - Phoenix Cloud (traces)
+## Step 8 - Phoenix (traces)
 
-1. **app.phoenix.arize.com**, sign up free. Create a project, copy the API key.
-2. On the Render API service set:
-   - `PHOENIX_ENDPOINT=https://app.phoenix.arize.com/v1/traces`
-   - `PHOENIX_API_KEY=<your key>`
-3. Redeploy.
+**Phoenix Cloud was retired by Arize.** `app.phoenix.arize.com` now shows
+"Phoenix Cloud is now closed" and points at a support@arize.com migration offer.
+So Phoenix runs as a third Render service instead - the same image, self-hosted.
 
-**Check:** send one message in the UI, then open Phoenix. A `POST /chat/stream` span
-with child `GroqLLM.chat` spans should appear within ~10 s (the exporter is batched).
+It is already in `render.yaml`, so the blueprint creates it with the others.
 
-> **Why this variable exists:** the endpoint used to be hardcoded to
-> `http://phoenix:6006/v1/traces`, a Compose-only hostname. It now reads
-> `PHOENIX_ENDPOINT`, defaulting to that same value so Compose is unaffected.
-> That was the one code change this deployment required.
+1. Wait for `llama-agent-phoenix` to show **Live**. Copy its URL.
+2. On the **API** service set:
 
----
+   ```
+   PHOENIX_ENDPOINT = https://llama-agent-phoenix.onrender.com/v1/traces
+   ```
+
+   The `/v1/traces` suffix is the OTLP HTTP path. Without it the exporter posts
+   to the UI root and every span is dropped.
+3. Redeploy the API.
+
+**Check:** the API log should now say
+
+```
+📡 Phoenix tracing active → https://llama-agent-phoenix.onrender.com/v1/traces
+```
+
+where it previously said `Phoenix tracing skipped: phoenix does not resolve`.
+Then send one message in the UI and open the Phoenix URL - a `POST /chat/stream`
+span with child `GroqLLM.chat` spans appears within ~10 s.
+
+> **Traces do not survive a restart.** Storage is SQLite inside the container, and
+> the free tier replaces the container on every deploy (and after 15 min idle).
+> That is a demo limitation, not a misconfiguration. To persist, set
+> `PHOENIX_SQL_DATABASE_URL` to a Postgres - **a different database from the
+> app's**, or Phoenix will create its tables next to the app's.
+>
+> **Phoenix has no authentication.** Anyone with the URL can read every trace,
+> prompts and completions included. Fine for a demo, not for real users.
 
 ## After all eight
 
