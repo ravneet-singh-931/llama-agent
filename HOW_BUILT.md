@@ -1,9 +1,26 @@
 # How this was built
 
 **This repository was built with AI assistance, and the commit history already says
-so.** 80 of its 81 commits carry a coding-agent bot as co-author. This page exists
+so.** **83 of its 84 commits** carry a coding-agent bot as co-author. This page exists
 because a reviewer should not have to find that out from `git log`, and because
 "AI-assisted" on its own is not a useful disclosure — it does not say which parts.
+
+**Measured 2026-12-13, and every number here has the command that produced it:**
+
+```bash
+git rev-list --count HEAD                                             # 84
+git log --format='%b' | grep -ciE '^co-authored-by: arena'            # 83
+git log --format=%an | sort | uniq -c | sort -rn                      # 83 ravneet-singh-931, 1 Arena Agent
+```
+
+**83 of 84 is a lower bound, not an exact count.** An agent that commits under a
+human's git identity leaves no `Co-authored-by` trailer, and nothing in the history
+distinguishes that from a genuinely human commit. The trailer is voluntary, so the
+true figure is at least 83 and possibly higher. The one commit without a trailer is
+authored `Arena Agent`.
+
+The same two figures appear in `README.md`, measured on the same day with the same
+commands. If they ever disagree, the commands above decide it.
 
 ---
 

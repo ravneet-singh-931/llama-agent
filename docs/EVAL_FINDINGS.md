@@ -288,7 +288,11 @@ hung worker anyway, so the timeout did not even help.
 
 **The fix:** One deadline shared across the level; the pool is shut down with `wait=False`.
 
-**Proof:** 3 hanging steps now return in **1.00 s**, not 3 s — `tests/test_team_step_deadline.py`.
+**Proof:** 3 hanging steps now return in **0.50 s**, not 1.50 s, at a 0.5 s step timeout —
+`tests/test_team_step_deadline.py`. **Corrected 2026-12-13:** this line read "1.00 s,
+not 3 s", which was the test's assertion bound (`elapsed < 1.5`), not a measurement.
+Reproduced standalone: 0.50 s fixed vs 1.50 s buggy. Source:
+[`notes/EVAL_POST_INVENTORY.md`](notes/EVAL_POST_INVENTORY.md), Correction 4.
 
 ### 11b — The deadline checked between events, not on the call
 
@@ -1350,6 +1354,14 @@ nightly. Provenance is stated per item, because the two suites are not interchan
 1. **The judge misses invented numbers; the rule check catches them.** In the 30-case run
    all 4 failures were grounding failures: figures that appear in no source. The judge
    scored them high and flagged fabrication on only one:
+
+     **Correction, 2026-12-13 — do not quote this paragraph as it first appeared.** Three
+     of those four (`plan-mvp`, `team-library-api`, `team-jaipur`) were the *checker* being
+     wrong, not the app inventing numbers: the `needs_sources` fix (finding 19) stopped them
+     failing. Only **`team-ev-india`** survives as a real grounding failure, reading **0 of 66
+     figures found** in the 60-case run. The cases that carry this claim are `team-ev-india`
+     and `news-markets` (judge 5.0, five decimals in no source — item 2). The four-case table
+     that follows is the **before-picture** of a measurement bug, which is the honest reading:
 
    | Failed case | Judge | Figures found in the sources |
    |---|---|---|

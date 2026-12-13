@@ -124,7 +124,7 @@ LLMOps presentation). Recorded, not hidden — see `COVERAGE_API.md`.
 
 ## `tests/`
 
-**70 test modules**, not 23 (the README says 23; it is out of date). No source
+**71 test modules**, measured 2026-12-13 (it also said 70, and 23 before that; both out of date). No source
 tree under `tests/`. `conftest.py` holds the `journey` fixture — the booted app
 used by nearly every integration test, defined at line 45.
 

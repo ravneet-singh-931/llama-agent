@@ -4,46 +4,46 @@
 # Default owner for the entire repository. `*` covers anything not named below,
 # so this line alone would be sufficient; the rest is for readability and so a
 # reader can see the shape of the project.
-*       @ravneet-png
+*       @ravneet-singh-931
 
 # Backend (Python API, modules, agents)
-api.py                  @ravneet-png
-llama_agent1.py         @ravneet-png
-multi_agent.py          @ravneet-png
-mcp_agents_server.py    @ravneet-png
-modules/                @ravneet-png
-tests/                  @ravneet-png
-scripts/                @ravneet-png
+api.py                  @ravneet-singh-931
+llama_agent1.py         @ravneet-singh-931
+multi_agent.py          @ravneet-singh-931
+mcp_agents_server.py    @ravneet-singh-931
+modules/                @ravneet-singh-931
+tests/                  @ravneet-singh-931
+scripts/                @ravneet-singh-931
 
 # Evals — nightly runs read these; a change here changes the numbers
-evals/                  @ravneet-png
+evals/                  @ravneet-singh-931
 
 # Database schema and migrations. A bad migration changes production data, not
 # just code, so this is called out separately from `modules/`.
-alembic.ini             @ravneet-png
-migrations/             @ravneet-png
+alembic.ini             @ravneet-singh-931
+migrations/             @ravneet-singh-931
 
 # Frontend (Next.js)
-frontend/               @ravneet-png
+frontend/               @ravneet-singh-931
 
 # Infrastructure & DevOps
-docker-compose.yml      @ravneet-png
-Dockerfile              @ravneet-png
-Dockerfile.nginx        @ravneet-png
-.dockerignore           @ravneet-png
-k8s/                    @ravneet-png
-config/                 @ravneet-png
-.github/                @ravneet-png
+docker-compose.yml      @ravneet-singh-931
+Dockerfile              @ravneet-singh-931
+Dockerfile.nginx        @ravneet-singh-931
+.dockerignore           @ravneet-singh-931
+k8s/                    @ravneet-singh-931
+config/                 @ravneet-singh-931
+.github/                @ravneet-singh-931
 
 # Dependencies — a version bump here is a supply-chain change
-requirements.txt        @ravneet-png
-pyproject.toml          @ravneet-png
+requirements.txt        @ravneet-singh-931
+pyproject.toml          @ravneet-singh-931
 
 # Documentation
-README.md               @ravneet-png
-ARCHITECTURE.md         @ravneet-png
-API_DOCUMENTATION.md    @ravneet-png
-CONTRIBUTING.md         @ravneet-png
-SECURITY.md             @ravneet-png
-HOW_BUILT.md            @ravneet-png
-docs/                   @ravneet-png
+README.md               @ravneet-singh-931
+ARCHITECTURE.md         @ravneet-singh-931
+API_DOCUMENTATION.md    @ravneet-singh-931
+CONTRIBUTING.md         @ravneet-singh-931
+SECURITY.md             @ravneet-singh-931
+HOW_BUILT.md            @ravneet-singh-931
+docs/                   @ravneet-singh-931
