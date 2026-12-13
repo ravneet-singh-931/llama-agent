@@ -292,8 +292,9 @@ rather than left to be discovered.
 
 **Symptom.** The critic runs on every agent answer before it streams
 (`multi_agent.py:713`), and it looks tested. `tests/test_review_sources.py` is a
-whole file about it. But every test in that file replaces the model before the
-assertion runs:
+whole file about it. But **four of its five tests replace the model with a stub
+before the assertion runs** (the fifth tests a pure helper and never calls the
+critic), and **none of the five asserts what a real critic decides**:
 
 ```python
 def _fake_chat(captured, reply):          # tests/test_review_sources.py:19
@@ -424,10 +425,11 @@ string triggers a revision.
 unverifiable" while `:1751` still passes no sources would make every non-stream
 `@team` request end in a refusal. That is why they are one change.
 
-**Proof.** `tests/test_critic_golden.py`: 12 passed, 1 skipped. **Five of the
+**Proof.** `tests/test_critic_golden.py`: **13 passed, 1 skipped**. **Six of the
 seven new tests fail against the old code** - verified by stashing the fix and
-re-running, not by inspection. Whole suite: **1226 passed, 2 failed**, the same
-two that failed before the change (`test_multitenancy` bm25, `test_provider_client`
+re-running, not by inspection. Whole suite at the time of the fix: **1232 passed,
+2 failed**, the same two
+that failed before the change (`test_multitenancy` bm25, `test_provider_client`
 phoenix span), so the change introduced no regression across five agent classes.
 `scripts/check_critic.py` with no key exits 2 and says so rather than scoring 0/4.
 
