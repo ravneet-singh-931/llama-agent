@@ -1,6 +1,6 @@
 # CI findings
 
-Seven findings about the pipeline. Every one of them is the same failure: **the
+Eight findings about the pipeline. Every one of them is the same failure: **the
 job reported success for something it did not do.**
 
 A green tick is not a statement about the code. It is a statement about the job,
