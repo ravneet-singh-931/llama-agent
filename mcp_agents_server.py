@@ -314,8 +314,11 @@ if __name__ == "__main__":
     parser.add_argument(
         "--port",
         type=int,
-        default=8001,
-        help="Port for SSE transport (default: 8001)",
+        # $PORT first: Render, Railway and Fly inject it, and a container that
+        # ignores it listens on a port the platform never routes to. Compose
+        # passes --port explicitly, so the 8001 default still applies there.
+        default=int(os.getenv("PORT", "8001")),
+        help="Port for SSE transport (default: $PORT, else 8001)",
     )
     parser.add_argument(
         "--host",
