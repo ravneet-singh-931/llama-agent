@@ -268,6 +268,32 @@ def test_mcp_status_maps_a_dead_server_to_503(mcp_user, monkeypatch):
     assert "server down" not in r.text, "the internal error leaked"
 
 
+def test_mcp_status_names_the_failure_class(mcp_user, monkeypatch):
+    """The 503 says *which* failure, without leaking the message.
+
+    Added after three live deploys in a row returned an identical
+    "MCP server unreachable" while the MCP server was demonstrably up and logging
+    its own successful bind. Every distinct cause - refused connection, DNS,
+    connect timeout, failed handshake - produced the same string, so the
+    endpoint could not be used to tell them apart.
+
+    The class name is the smallest thing that separates them, and
+    `tests/test_mcp_tool_call.py::test_mcp_status_maps_a_dead_server_to_503`
+    still holds the line on the message itself staying private.
+    """
+
+    async def _refused():
+        raise ConnectionRefusedError("connect to 10.0.0.1:10000 refused")
+
+    monkeypatch.setattr(api, "get_mcp_status", _refused, raising=False)
+
+    r = mcp_user.get("/mcp/status")
+    assert r.status_code == 503, r.text
+    assert "ConnectionRefusedError" in r.text, r.text
+    assert "refused" not in r.text, "the internal message leaked"
+    assert "10.0.0.1" not in r.text, "the internal host leaked"
+
+
 def test_agent_stats_are_initialised_when_absent(journey, monkeypatch):
     """With no `agent_stats` on app.state, the first call creates it (1393-1394).
 

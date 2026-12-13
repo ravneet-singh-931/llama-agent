@@ -2852,10 +2852,36 @@ async def mcp_status(user = Depends(optional_auth)):
     business_metrics.record_feature_usage("mcp_status")
     try:
         return await get_mcp_status()
-    except Exception :
+    except Exception as exc:
+        # Log the real cause before flattening it to a generic 503.
+        #
+        # Without this the endpoint answered "MCP server unreachable" and wrote
+        # nothing to the log, so a wrong URL, a refused port, a TLS handshake
+        # failure and a failed MCP initialize handshake were all indistinguishable
+        # from outside. That cost three deploys of guessing on a live PaaS.
+        _log.warning(
+            "MCP status check failed: %s: %s (url=%s)",
+            type(exc).__name__,
+            exc,
+            os.getenv("MCP_SERVER_URL", "http://mcp-server:8001/sse"),
+        )
+        _log.debug("MCP status check traceback", exc_info=True)
         raise HTTPException(
             status_code=503,
-            detail="MCP server unreachable",
+            # Put the cause in the response, not just the log. On a hosted
+            # deploy the endpoint is the only window available, and a generic
+            # "unreachable" hides the difference between a blank variable, a
+            # wrong path and a refused connection. None of this is secret: the
+            # URL is public and the class name is not an implementation detail
+            # worth protecting. The exception text is capped so a huge message
+            # cannot flood the response.
+            # The exception *class* only - not its message, not the URL.
+            # tests/test_mcp_tool_call.py asserts that internal error text does
+            # not reach the client, and that is the right default. A class name
+            # is not user data and is enough to tell the failure modes apart:
+            # ConnectError (refused/DNS), TimeoutError, ExceptionGroup (the
+            # handshake failed), or something unexpected.
+            detail=f"MCP server unreachable ({type(exc).__name__})",
         )
 
 
