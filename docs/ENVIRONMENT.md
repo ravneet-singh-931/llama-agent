@@ -63,10 +63,11 @@ then the default — so setting either form works.
 | `AGENT_LATENCY_BUDGET` | A **pre-flight check**, not a deadline: the orchestrator refuses to start a step that cannot finish inside it | — |
 | `AGENT_STEP_TIMEOUT` | Per-level timeout for `@team` steps. Applied per level, not per future — see finding 21 in [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | — |
 | `AGENT_CRITIQUE` | Run the critic on answers | — |
+| `MCP_ALLOWED_HOSTS` | Extra `Host` headers the MCP server accepts, comma-separated. Its DNS-rebinding check returns 421 for any host not listed, before routing, so a missing entry looks like a failed handshake and logs nothing. No subdomain wildcards - list exact hostnames | unset |
 | `MCP_SERVER_URL` | MCP agent server base URL (SSE) | `http://mcp-server:8001/sse` (k8s: `http://llama-agent-mcp-server-service:8001/sse`) |
 
 The full agent list — token budgets per specialist, handoff sizes, cache TTLs — is
-in [`.env.example`](../.env.example), which documents 130 variables with the file
+in [`.env.example`](../.env.example), which documents 131 variables with the file
 that reads each one.
 
 ## Observability

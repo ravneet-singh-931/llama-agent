@@ -155,3 +155,51 @@ def test_a_failing_tool_returns_a_message_not_a_traceback(server):
 
 def test_a_successful_tool_returns_its_value(server):
     assert server._run_with_timeout(lambda: "all good") == "all good"
+
+
+def test_public_hostnames_are_allowed_by_the_host_check():
+    """The DNS-rebinding check must accept the deployed hostname.
+
+    Regression test for a live failure. mcp_agents_server.py validates the Host
+    header and answers 421 before routing. The allowlist held only localhost,
+    mcp-server and the k8s service name, so the first request from the API to
+    the Render service - Host: llama-agent-mcp.onrender.com - was refused.
+
+    Two details made it expensive to find, both covered here:
+      - the rejection happens in middleware, so it never appears in the request
+        log; the caller only sees a failed MCP handshake;
+      - the SDK has no subdomain wildcards, so "*.onrender.com" silently never
+        matches. Only exact hosts and "host:*" port patterns work.
+    """
+    import importlib
+
+    from mcp.server.transport_security import TransportSecurityMiddleware
+
+    mod = importlib.import_module("mcp_agents_server")
+    mw = TransportSecurityMiddleware(mod.mcp.settings.transport_security)
+
+    # The rejected hostname from the live deploy.
+    assert mw._validate_host("llama-agent-mcp.onrender.com")
+    # Render terminates TLS, so the port-suffixed form must work too.
+    assert mw._validate_host("llama-agent-mcp.onrender.com:443")
+    # Existing deployment targets must keep working.
+    assert mw._validate_host("mcp-server:8001")
+    assert mw._validate_host("localhost")
+    # Protection is still on: an unrelated host is still refused.
+    assert not mw._validate_host("evil.example.com")
+
+
+def test_extra_hosts_env_adds_both_forms(monkeypatch):
+    """MCP_ALLOWED_HOSTS extends the allowlist without a code change."""
+    import importlib
+
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "a.example.com, b.example.com")
+    mod = importlib.import_module("mcp_agents_server")
+    importlib.reload(mod)
+
+    allowed = mod.mcp.settings.transport_security.allowed_hosts
+    for host in ("a.example.com", "a.example.com:*", "b.example.com", "b.example.com:*"):
+        assert host in allowed, f"{host} missing from {allowed}"
+
+    monkeypatch.delenv("MCP_ALLOWED_HOSTS", raising=False)
+    importlib.reload(mod)
