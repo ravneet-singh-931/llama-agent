@@ -132,7 +132,10 @@ def test_liveness_panels_are_not_forced_to_zero():
     a scrape that stopped working. Only the panels where zero IS the healthy
     answer get the `or vector(0)` treatment.
     """
-    panel = next(p for p in _dashboard()["panels"] if p["title"] == "Requests / sec")
+    panel = next(
+        p for p in _dashboard()["panels"]
+        if p["title"] == "Application requests / sec"
+    )
     assert "or vector(0)" not in panel["targets"][0]["expr"]
 
 
@@ -141,7 +144,7 @@ def test_liveness_panels_are_not_forced_to_zero():
 MUST_READ_ZERO = (
     "HTTP 5xx / sec",
     "LLM spend (USD, cumulative)",
-    "LLM tokens",
+    "LLM tokens (selected range)",
     "Grounding & citation quality",
 )
 
@@ -170,7 +173,7 @@ def test_liveness_panels_still_go_blank():
     "the service is not answering" and must stay distinguishable.
     """
     panels = {p["title"]: p for p in _dashboard()["panels"]}
-    for title in ("Requests / sec", "Chat latency percentiles", "Chat p90"):
+    for title in ("Application requests / sec", "Chat latency percentiles", "Chat p90"):
         for t in panels[title]["targets"]:
             assert "or vector(0)" not in t["expr"], f"{title} must not fake a zero"
 
@@ -183,3 +186,73 @@ def test_quiet_panel_descriptions_warn_about_the_dead_scrape():
         assert "scrape" in desc or "0 until" in desc or "reads 0" in desc, (
             f"{title} does not explain what a zero means: {desc!r}"
         )
+
+
+def _panel(title: str) -> dict:
+    return next(
+        panel for panel in _dashboard()["panels"] if panel["title"] == title
+    )
+
+
+def _thresholds(title: str) -> list[dict]:
+    return _panel(title)["fieldConfig"]["defaults"]["thresholds"]["steps"]
+
+
+def test_request_headline_excludes_health_checks_and_uses_neutral_color():
+    panel = _panel("Application requests / sec")
+    expr = panel["targets"][0]["expr"]
+    defaults = panel["fieldConfig"]["defaults"]
+    assert 'endpoint!="/health"' in expr
+    assert "or vector(0)" not in expr
+    assert defaults["decimals"] == 3
+    assert defaults["color"] == {"mode": "fixed", "fixedColor": "blue"}
+    assert panel["options"]["colorMode"] == "value"
+
+
+def test_stat_card_thresholds_match_health_and_latency_semantics():
+    # A quiet service has zero 5xx, which is healthy. Escalate only as errors rise.
+    error_steps = _thresholds("HTTP 5xx / sec")
+    assert [step["color"] for step in error_steps] == ["green", "yellow", "red"]
+    assert [step["value"] for step in error_steps] == [None, 0.001, 0.01]
+
+    # Lower chat latency is good; the documented 10s/90s response budgets are
+    # warning and critical boundaries rather than reversed color semantics.
+    chat_steps = _thresholds("Chat p90")
+    assert [step["color"] for step in chat_steps] == ["green", "yellow", "red"]
+    assert [step["value"] for step in chat_steps] == [None, 10, 90]
+
+    first_token_steps = _thresholds("Time to first token")
+    assert [step["color"] for step in first_token_steps] == ["green", "yellow", "red"]
+    assert [step["value"] for step in first_token_steps] == [None, 2, 5]
+
+
+def test_low_volume_rate_tables_show_fractional_requests():
+    panels = {p["title"]: p for p in _dashboard()["panels"]}
+    for title in ("Request rate by endpoint", "Response codes"):
+        assert panels[title]["fieldConfig"]["defaults"]["decimals"] == 3
+
+
+def test_llm_tokens_show_counts_over_the_selected_range():
+    panel = _panel("LLM tokens (selected range)")
+    expr = panel["targets"][0]["expr"]
+    assert "increase(llama_agent_llm_tokens_total[$__range])" in expr
+    assert "rate(llama_agent_llm_tokens_total" not in expr
+    assert "or vector(0)" in expr
+    assert panel["fieldConfig"]["defaults"]["unit"] == "short"
+    assert panel["fieldConfig"]["defaults"]["decimals"] == 0
+
+
+def test_grounding_panel_shows_event_counts_not_rounded_rates():
+    panel = _panel("Grounding & citation quality")
+    expressions = [target["expr"] for target in panel["targets"]]
+    assert any(
+        "increase(llama_agent_grounding_claims_total[$__range])" in expr
+        for expr in expressions
+    )
+    assert any(
+        "increase(llama_agent_citation_failures_total[$__range])" in expr
+        for expr in expressions
+    )
+    assert all("or vector(0)" in expr for expr in expressions)
+    assert panel["fieldConfig"]["defaults"]["unit"] == "short"
+    assert panel["fieldConfig"]["defaults"]["decimals"] == 0

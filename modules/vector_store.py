@@ -73,7 +73,10 @@ class VectorStore:
         )
         
         self.chunk_size = 500  # Characters per chunk
-        print(f"[OK] VectorStore initialized at {persist_directory}")
+        if client is not None:
+            print("[OK] VectorStore initialized with shared ChromaDB client")
+        else:
+            print(f"[OK] VectorStore initialized at {persist_directory}")
         print(f"     Existing chunks: {self.collection.count()}")
     
     # ---------------- owner-scoping helpers ----------------
@@ -413,36 +416,67 @@ class KeywordStore:
 
 
 def get_vector_store(persist_directory: str = "data/chromadb"):
-    """
-    Factory function: returns a VectorStore backed by ChromaDB.
+    """Create the configured Chroma store, preferring a secured remote server.
 
-    - If CHROMA_SERVER_URL is set, uses a shared ChromaDB *server*
-      (HttpClient) so every API replica reads/writes the SAME vector
-      index. This fixes the multi-replica bug where one replica had
-      indexed documents that another replica could not search.
-    - Otherwise falls back to a local PersistentClient (pod-local).
-    - Falls back to KeywordStore if ChromaDB isn't installed at all.
+    Railway Chroma uses CHROMA_SERVER_URL (public HTTPS) and
+    CHROMA_SERVER_TOKEN (Bearer token). An explicitly configured remote service
+    must never silently fall back to Render's ephemeral local filesystem: a
+    failed connection is raised so uploads cannot appear successful but vanish.
+    With no remote URL, PersistentClient remains the local-development default.
     """
+    server_url = os.environ.get("CHROMA_SERVER_URL")
+    if not server_url and os.environ.get("CHROMA_SERVER_TOKEN"):
+        raise ValueError("CHROMA_SERVER_TOKEN requires CHROMA_SERVER_URL")
+
     try:
         import chromadb
-    except ImportError:
+    except ImportError as exc:
+        if server_url:
+            raise RuntimeError(
+                "CHROMA_SERVER_URL is configured but chromadb is not installed."
+            ) from exc
         print("[WARN] ChromaDB not installed. Using keyword search fallback.")
         print("       Install: pip install chromadb")
         return KeywordStore()
 
-    server_url = os.environ.get("CHROMA_SERVER_URL")
     if server_url:
+        from urllib.parse import urlparse
+        from modules.secrets import get_secret
+
+        parsed = urlparse(server_url)
+        scheme = parsed.scheme or "http"
+        if scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("CHROMA_SERVER_URL must be a valid http:// or https:// URL")
+
+        host = parsed.hostname
+        ssl = scheme == "https"
+        port = parsed.port or (443 if ssl else 8000)
+        server_token = get_secret("CHROMA_SERVER_TOKEN")
+        if ssl and not server_token:
+            raise ValueError(
+                "CHROMA_SERVER_TOKEN is required for an HTTPS Chroma server."
+            )
+        headers = {"Authorization": f"Bearer {server_token}"} if server_token else None
+
         try:
-            from urllib.parse import urlparse
-            parsed = urlparse(server_url)
-            host = parsed.hostname or "localhost"
-            port = parsed.port or 8000
-            client = chromadb.HttpClient(host=host, port=port)
-            client.heartbeat()  # verify the server is reachable
-            print(f"[OK] VectorStore using shared ChromaDB server at {server_url}")
-            return VectorStore(persist_directory, client=client)
-        except Exception as e:
-            print(f"[WARN] ChromaDB server at {server_url} unavailable ({e}); "
-                  f"falling back to local PersistentClient")
+            client = chromadb.HttpClient(
+                host=host,
+                port=port,
+                ssl=ssl,
+                headers=headers,
+            )
+            client.heartbeat()
+        except Exception as exc:
+            raise RuntimeError(
+                "Configured Chroma server is unavailable or rejected authentication; "
+                "refusing to fall back to local storage. Check its URL, token, and service."
+            ) from exc
+
+        print(
+            "[OK] VectorStore using shared ChromaDB server "
+            f"at {server_url} (TLS={'on' if ssl else 'off'}, "
+            f"authentication={'on' if server_token else 'off'})"
+        )
+        return VectorStore(persist_directory, client=client)
 
     return VectorStore(persist_directory)

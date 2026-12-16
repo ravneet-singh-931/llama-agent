@@ -3,9 +3,10 @@
 # This is additive. The Compose stack is unchanged and remains the real setup.
 # See deploy/paas/README.md for what this deployment does not do.
 #
-# Free tier only, as requested. Two consequences are deliberate and documented
-# rather than worked around:
-#   - no persistent disk, so uploads do not survive a redeploy
+# Render API/MCP services use the free plan. Railway hosts Chroma separately;
+# its persistent volume may be billable (see deploy/paas/SETUP.md). Render free
+# service consequences are deliberate and documented:
+#   - no persistent disk for original uploaded files
 #   - the service sleeps after 15 minutes idle, so the first request is slow
 
 services:
@@ -32,8 +33,11 @@ services:
       # nothing and FactMemory silently falls back to a per-process file.
       - key: REDIS_URL
         sync: false
-      # Step 4: hosted Chroma
+      # Step 4: Railway-hosted Chroma. Render must use Railway's public HTTPS
+      # domain (not Railway's private hostname) and the matching bearer token.
       - key: CHROMA_SERVER_URL
+        sync: false
+      - key: CHROMA_SERVER_TOKEN
         sync: false
 
       # --- secrets -------------------------------------------------------
