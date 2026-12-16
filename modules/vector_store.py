@@ -418,10 +418,11 @@ class KeywordStore:
 def get_vector_store(persist_directory: str = "data/chromadb"):
     """Create the configured Chroma store, preferring a secured remote server.
 
-    Railway Chroma uses CHROMA_SERVER_URL (public HTTPS) and
-    CHROMA_SERVER_TOKEN (Bearer token). An explicitly configured remote service
-    must never silently fall back to Render's ephemeral local filesystem: a
-    failed connection is raised so uploads cannot appear successful but vanish.
+    The Railway deployment uses CHROMA_SERVER_URL (the public HTTPS auth-gateway
+    URL) and CHROMA_SERVER_TOKEN (the gateway's Bearer token). An explicitly
+    configured remote service must never silently fall back to Render's ephemeral
+    local filesystem: a failed connection is raised so uploads cannot appear
+    successful but vanish.
     With no remote URL, PersistentClient remains the local-development default.
     """
     server_url = os.environ.get("CHROMA_SERVER_URL")

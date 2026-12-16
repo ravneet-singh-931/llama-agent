@@ -33,8 +33,8 @@ services:
       # nothing and FactMemory silently falls back to a per-process file.
       - key: REDIS_URL
         sync: false
-      # Step 4: Railway-hosted Chroma. Render must use Railway's public HTTPS
-      # domain (not Railway's private hostname) and the matching bearer token.
+      # Step 4: Railway-hosted Chroma. Point to the public HTTPS bearer gateway,
+      # not the private Chroma backend; token must match CHROMA_GATEWAY_TOKEN.
       - key: CHROMA_SERVER_URL
         sync: false
       - key: CHROMA_SERVER_TOKEN

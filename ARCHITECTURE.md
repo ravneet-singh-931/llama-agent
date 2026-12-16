@@ -260,8 +260,10 @@ therefore backed by shared infrastructure:
   so local dev and the test suite (no Redis) are unaffected.
 - `get_vector_store()` (`modules/vector_store.py`) uses `chromadb.HttpClient`
   when `CHROMA_SERVER_URL` is set, adds TLS and a Bearer header for the Railway
-  HTTPS endpoint, and raises on remote failure instead of writing to a local split
-  index. With no URL it uses local `PersistentClient` for development.
+  gateway, and raises on remote failure instead of writing to a local split index.
+  The Railway gateway validates the header before forwarding to the private Chroma
+  service; do not expose the Chroma service directly. With no URL the API uses local
+  `PersistentClient` for development.
 - The ReAct agent's document/fact tools are rebound at API startup to the
   same shared instances, so the agent and the REST API never diverge.
 

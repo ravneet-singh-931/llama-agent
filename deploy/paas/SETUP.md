@@ -117,37 +117,50 @@ to start in `production` without `JWT_SECRET_KEY`; that is deliberate.
 
 ## Step 4 - Railway-hosted ChromaDB
 
-The API on Render needs a shared, durable vector index. Its local Chroma fallback
-is useful for development but is not durable on Render's free filesystem. Railway
-can host the official Chroma server with a persistent volume. Because the API is
-on Render, it must connect to Railway's **public HTTPS domain**; Railway's private
-service DNS is not reachable across platforms. Check Railway's current volume and
-usage pricing before deploying; do not assume this adds no cost.
+The Render API needs a shared, durable vector index. Its local fallback is not
+persistent on Render's filesystem. Railway hosts Chroma on a persistent Volume;
+a small authenticated gateway gives Render a public HTTPS endpoint while keeping
+the Chroma backend private. Check Railway's current service and volume pricing
+before deploying.
 
-1. Create a Railway service from this repository using
-   `deploy/paas/railway-chroma/Dockerfile`. The Chroma server listens on port 8000.
-2. Attach a Railway Volume mounted at **`/chroma/chroma`**. The service command
-   writes Chroma's database under this path.
-3. Protect the public endpoint with Chroma token authentication. On the Railway
-   service set:
+**Important auth detail:** the pinned Chroma image runs the Rust `chroma run`
+frontend. Its Python `CHROMA_SERVER_AUTHN_PROVIDER` and
+`CHROMA_SERVER_AUTHN_CREDENTIALS` variables do not enable auth there. The gateway
+in `deploy/paas/railway-chroma-gateway` enforces the Bearer token instead. Do not
+create a public domain for the Chroma backend.
+
+1. Create the Chroma Railway service from
+   `deploy/paas/railway-chroma/Dockerfile` (root directory
+   `deploy/paas/railway-chroma`). The server listens on port `8000`.
+2. Attach a Railway Volume at **`/chroma/chroma`**. Keep Chroma on private Railway
+   networking only. From this dedicated Chroma service's Networking panel, copy
+   its exact private hostname; do not use the API, MCP, or Phoenix service hostname.
+3. Create a second Railway service from
+   `deploy/paas/railway-chroma-gateway/Dockerfile` (root directory
+   `deploy/paas/railway-chroma-gateway`). Set its variables:
 
    ```text
-   CHROMA_SERVER_AUTHN_PROVIDER=chromadb.auth.token_authn.TokenAuthenticationServerProvider
-   CHROMA_SERVER_AUTHN_CREDENTIALS=<your-random-token>
+   CHROMA_GATEWAY_TOKEN=<64-character-random-hex-token>
+   CHROMA_UPSTREAM_HOST=<Chroma private hostname>
+   CHROMA_UPSTREAM_PORT=8000
    ```
 
-   Generate a long random token locally (for example, Python's
-   `secrets.token_hex(32)`). Do not paste it into chat or commit it.
-4. Enable Railway's public HTTPS domain. In Render's API environment set
-   `CHROMA_SERVER_URL=https://<that-domain>` and `CHROMA_SERVER_TOKEN` to the
-   **same token**. Save and redeploy the API. The app sends it as a Bearer token.
-5. Confirm the API logs that it connected to the shared Chroma server. If the
-   URL or token is wrong, the API now errors rather than silently storing uploads
-   in Render's local filesystem.
+   Generate a token locally with `python -c "import secrets; print(secrets.token_hex(32))"`.
+   Do not paste it into chat or commit it. Give the gateway a public HTTPS domain
+   targeting port `8080`; do not expose the Chroma backend.
+4. In Render's API environment set `CHROMA_SERVER_URL=https://<gateway-domain>` and
+   `CHROMA_SERVER_TOKEN` to the same token as `CHROMA_GATEWAY_TOKEN`. Save and
+   redeploy the API. The API sends a Bearer header; the gateway validates it before
+   forwarding over Railway private networking.
+5. In a private browser window, request
+   `https://<gateway-domain>/api/v2/auth/identity` without a token. It must return
+   `401`. `/health` returns `200` for Railway's liveness probe. Do not upload
+   documents until the `401` check passes.
 
-**RAG test:** upload a small `.txt` file containing a distinctive fact, ask a
-question about that fact, and verify the answer cites the file. Then restart the
-API and ask again; a surviving answer confirms the Chroma volume kept the index.
+**RAG persistence test:** upload a small, non-sensitive `.txt` file with a
+distinct fact, ask about it and verify the answer cites the file. Restart or
+redeploy the Render API (leave Chroma and its Railway Volume running), then ask
+again. The surviving answer and citation confirm indexed chunks persisted.
 
 ---
 
