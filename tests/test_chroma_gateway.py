@@ -1,20 +1,44 @@
 """Railway's public Chroma gateway must fail closed and hide the backend."""
 import shutil
 import socket
-import subprocess
+import subprocess  # nosec B404 -- the runtime test invokes only fixed Docker argv
 import threading
 import time
 import uuid
+from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
 import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
 GATEWAY = ROOT / "deploy" / "paas" / "railway-chroma-gateway"
+DOCKER_BIN = shutil.which("docker")
+
+
+def _docker(*args, check=True, timeout=30):
+    """Run a fixed-argument Docker CLI command for the isolated smoke test."""
+    if DOCKER_BIN is None:
+        raise RuntimeError("Docker is unavailable")
+    return subprocess.run(  # nosec B603 -- fixed argv, shell is never invoked
+        [DOCKER_BIN, *args],
+        check=check,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+
+
+def _http_get(port, path, *, token=None, timeout=5):
+    connection = HTTPConnection("127.0.0.1", port, timeout=timeout)
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    try:
+        connection.request("GET", path, headers=headers)
+        response = connection.getresponse()
+        return response.status, response.read()
+    finally:
+        connection.close()
 
 
 def test_gateway_requires_a_long_random_token_before_starting():
@@ -62,18 +86,15 @@ def test_gateway_and_chroma_use_separate_service_directories():
     assert "/chroma/chroma" in chroma_dockerfile
 
 
-@pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is required for the gateway smoke test")
+@pytest.mark.skipif(DOCKER_BIN is None, reason="Docker is required for the gateway smoke test")
 def test_gateway_docker_runtime_rejects_missing_token_and_forwards_authorized_request():
     """Run the built image to exercise real Nginx auth and proxy behavior in CI."""
     image = f"chroma-gateway-test:{uuid.uuid4().hex}"
     container = f"chroma-gateway-test-{uuid.uuid4().hex[:12]}"
     test_token = "b" * 64
 
-    subprocess.run(
-        ["docker", "build", "--tag", image, "--file", str(GATEWAY / "Dockerfile"), str(GATEWAY)],
-        check=True,
-        capture_output=True,
-        text=True,
+    _docker(
+        "build", "--tag", image, "--file", str(GATEWAY / "Dockerfile"), str(GATEWAY),
         timeout=300,
     )
 
@@ -98,66 +119,39 @@ def test_gateway_docker_runtime_rejects_missing_token_and_forwards_authorized_re
         sock.bind(("127.0.0.1", 0))
         gateway_port = sock.getsockname()[1]
 
-    base_url = f"http://127.0.0.1:{gateway_port}"
     try:
-        subprocess.run(
-            [
-                "docker", "run", "--detach", "--rm", "--name", container,
-                "--publish", f"127.0.0.1:{gateway_port}:8080",
-                "--add-host=host.docker.internal:host-gateway",
-                "--env", f"CHROMA_GATEWAY_TOKEN={test_token}",
-                "--env", "CHROMA_UPSTREAM_HOST=host.docker.internal",
-                "--env", f"CHROMA_UPSTREAM_PORT={upstream.server_port}",
-                image,
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=30,
+        _docker(
+            "run", "--detach", "--rm", "--name", container,
+            "--publish", f"127.0.0.1:{gateway_port}:8080",
+            "--add-host=host.docker.internal:host-gateway",
+            "--env", f"CHROMA_GATEWAY_TOKEN={test_token}",
+            "--env", "CHROMA_UPSTREAM_HOST=host.docker.internal",
+            "--env", f"CHROMA_UPSTREAM_PORT={upstream.server_port}",
+            image,
         )
 
         deadline = time.monotonic() + 20
         while True:
             try:
-                with urlopen(f"{base_url}/health", timeout=1) as response:
-                    assert response.status == 200
-                    assert response.read() == b"ok\n"
-                    break
-            except (OSError, URLError):
+                status, body = _http_get(gateway_port, "/health", timeout=1)
+                assert status == 200
+                assert body == b"ok\n"
+                break
+            except OSError:
                 if time.monotonic() >= deadline:
                     raise
                 time.sleep(0.2)
 
-        def get(path, token=None):
-            headers = {"Authorization": f"Bearer {token}"} if token else {}
-            request = Request(f"{base_url}{path}", headers=headers)
-            try:
-                with urlopen(request, timeout=5) as response:
-                    return response.status, response.read()
-            except HTTPError as exc:
-                return exc.code, exc.read()
-
-        assert get("/api/v2/auth/identity")[0] == 401
-        assert get("/api/v2/auth/identity", "wrong-token")[0] == 401
-        assert get("/api/v2/auth/identity", test_token) == (
-            200,
-            b"backend-saw-no-authorization",
-        )
+        assert _http_get(gateway_port, "/api/v2/auth/identity")[0] == 401
+        assert _http_get(
+            gateway_port, "/api/v2/auth/identity", token="wrong-token"
+        )[0] == 401
+        assert _http_get(
+            gateway_port, "/api/v2/auth/identity", token=test_token
+        ) == (200, b"backend-saw-no-authorization")
     finally:
-        subprocess.run(
-            ["docker", "rm", "--force", container],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        subprocess.run(
-            ["docker", "image", "rm", "--force", image],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
+        _docker("rm", "--force", container, check=False)
+        _docker("image", "rm", "--force", image, check=False)
         upstream.shutdown()
         upstream.server_close()
         upstream_thread.join(timeout=2)
