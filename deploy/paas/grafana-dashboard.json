@@ -26,8 +26,8 @@
   "panels": [
     {
       "type": "stat",
-      "title": "Requests / sec",
-      "description": "Total request rate across every endpoint. Flat zero means the service is not being called - and because Render probes /health, it should never truly be zero while the instance is awake.",
+      "title": "Application requests / sec",
+      "description": "Application request rate excluding Render /health probes. This is a better signal of product/API use than total traffic; the endpoint breakdown below still includes health checks. A blank result means no application requests in the rate window, while all panels going blank points to a scrape issue.",
       "gridPos": {
         "h": 5,
         "w": 3,
@@ -44,7 +44,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(rate(llama_agent_requests_total[5m]))",
+          "expr": "sum(rate(llama_agent_requests_total{endpoint!=\"/health\"}[5m]))",
           "refId": "A",
           "editorMode": "code",
           "range": false,
@@ -55,21 +55,10 @@
         "defaults": {
           "unit": "reqps",
           "color": {
-            "mode": "thresholds"
+            "mode": "fixed",
+            "fixedColor": "blue"
           },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          }
+          "decimals": 3
         },
         "overrides": []
       },
@@ -81,7 +70,7 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
         "textMode": "auto"
       }
@@ -123,15 +112,20 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "green",
                 "value": null
               },
               {
-                "color": "green",
-                "value": 1
+                "color": "yellow",
+                "value": 0.001
+              },
+              {
+                "color": "red",
+                "value": 0.01
               }
             ]
-          }
+          },
+          "decimals": 3
         },
         "overrides": []
       },
@@ -185,15 +179,20 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "green",
                 "value": null
               },
               {
-                "color": "green",
-                "value": 1
+                "color": "yellow",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 90
               }
             ]
-          }
+          },
+          "decimals": 2
         },
         "overrides": []
       },
@@ -247,15 +246,20 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "green",
                 "value": null
               },
               {
-                "color": "green",
-                "value": 1
+                "color": "yellow",
+                "value": 2
+              },
+              {
+                "color": "red",
+                "value": 5
               }
             ]
-          }
+          },
+          "decimals": 2
         },
         "overrides": []
       },
@@ -306,7 +310,8 @@
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 10
-          }
+          },
+          "decimals": 3
         },
         "overrides": []
       },
@@ -359,7 +364,8 @@
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 10
-          }
+          },
+          "decimals": 3
         },
         "overrides": []
       },
@@ -434,7 +440,8 @@
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 10
-          }
+          },
+          "decimals": 2
         },
         "overrides": []
       },
@@ -487,7 +494,8 @@
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 10
-          }
+          },
+          "decimals": 2
         },
         "overrides": []
       },
@@ -561,8 +569,8 @@
     },
     {
       "type": "timeseries",
-      "title": "LLM tokens",
-      "description": "Input vs output tokens per second. Reads 0 until the first LLM call streams a usage block - Groq reports usage on the final chunk. Output dominates cost per token; a widening input band means context is growing, which is what the compaction guard exists to stop.",
+      "title": "LLM tokens (selected range)",
+      "description": "Input and output token counts over the selected dashboard time range, rather than a per-second rate that hides occasional calls. Choose a shorter range to inspect a single test. A zero means no token usage was recorded in that window; the cumulative spend panel provides an independent check. If every panel goes blank, check the scrape.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -579,7 +587,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(sum by (kind) (rate(llama_agent_llm_tokens_total[5m]))) or vector(0)",
+          "expr": "(round(sum by (kind) (increase(llama_agent_llm_tokens_total[$__range]))) or vector(0))",
           "refId": "A",
           "editorMode": "code",
           "range": true,
@@ -588,12 +596,13 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "short",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 10
-          }
+          },
+          "decimals": 0
         },
         "overrides": []
       },
@@ -646,7 +655,8 @@
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 10
-          }
+          },
+          "decimals": 0
         },
         "overrides": []
       },
@@ -668,7 +678,7 @@
     {
       "type": "timeseries",
       "title": "Grounding & citation quality",
-      "description": "Application-level correctness, not infrastructure health: figures in answers that could not be matched to a tool result, and citations that pointed at the wrong excerpt. Reads 0 until a document/RAG answer has been checked - zero claims checked is not the same as zero claims wrong, which is why the panel says so in its description.",
+      "description": "Application-level quality events in the selected time range, not infrastructure health: grounded claims by result and citation failures by kind. A simple greeting may produce no RAG/citation events. Zero means no events were recorded, not that answer quality was proven perfect; if every panel goes blank, check the scrape.",
       "gridPos": {
         "h": 8,
         "w": 16,
@@ -685,7 +695,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(sum by (result) (rate(llama_agent_grounding_claims_total[30m]))) or vector(0)",
+          "expr": "(round(sum by (result) (increase(llama_agent_grounding_claims_total[$__range]))) or vector(0))",
           "refId": "A",
           "editorMode": "code",
           "range": true,
@@ -696,7 +706,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(sum by (kind) (rate(llama_agent_citation_failures_total[30m]))) or vector(0)",
+          "expr": "(round(sum by (kind) (increase(llama_agent_citation_failures_total[$__range]))) or vector(0))",
           "refId": "B",
           "editorMode": "code",
           "range": true,
@@ -705,12 +715,13 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "short",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 10
-          }
+          },
+          "decimals": 0
         },
         "overrides": []
       },

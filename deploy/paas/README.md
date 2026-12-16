@@ -12,15 +12,17 @@ run this repository the documented way, ignore everything here.
 | | Compose (the real one) | `deploy/paas/` (this folder) |
 |---|---|---|
 | **Services** | all 13 | 10 hosted, 3 not deployed |
-| **Cost** | $0 locally / ~$5-7 a month on one VPS | $0 |
+| **Cost** | $0 locally / ~$5-7 a month on one VPS | depends on provider allowances; Railway storage/usage may be billed |
 | **Setup time** | one command | 8 signups, roughly 2 hours |
 | **Monitoring** | Prometheus + Grafana + Loki, yours | Grafana Cloud free tier |
-| **Uploads** | persist on a volume | **lost on every redeploy** |
+| **Uploads** | persist on a volume | originals on Render are ephemeral; indexed chunks live in Railway Chroma |
 | **Cold starts** | none | Render free sleeps after 15 min |
 | **`@team`** | 90-155 s, works | **may hit the platform timeout** |
 
-**This folder exists because someone asked for a live URL at zero cost.** It is a
-reduced deployment, and every reduction is listed below rather than hidden.
+**This folder exists because someone asked for a live URL at low or zero cost.**
+Most services use free allowances, but Railway's persistent Chroma volume may be
+billable. Check the current estimate before deploying. Every reduction is listed
+below rather than hidden.
 
 ---
 
@@ -35,7 +37,7 @@ Ten hosted, three not deployed. Nothing is deleted; the three still run in Compo
 | 3 | **frontend** | Vercel | yes, generous | `NEXT_PUBLIC_API_URL` |
 | 4 | **postgres** | Neon | 0.5 GB | `DATABASE_URL` |
 | 5 | **redis** | Upstash | 10k commands/day | `REDIS_URL` (`rediss://`, TLS) |
-| 6 | **chromadb** | Chroma Cloud, or any hosted Chroma | see note | `CHROMA_SERVER_URL` |
+| 6 | **chromadb** | Railway (pinned Chroma image + persistent volume) | check current usage/volume price | `CHROMA_SERVER_URL` + `CHROMA_SERVER_TOKEN` |
 | 7 | **prometheus** | **Grafana Cloud** (managed Prometheus) | 10k series | scrapes your public `/metrics` |
 | 8 | **grafana** | **Grafana Cloud** | included with 7 | import `config/grafana/` |
 | 9 | **loki** | **Grafana Cloud** | 50 GB logs | platform log drain |

@@ -800,19 +800,16 @@ store (S9.4) passes readiness and serves from a split index.
 
 ### S9.4 The Chroma fallback silently recreates the multi-replica bug
 
-`modules/vector_store.py:433-450`. When `CHROMA_SERVER_URL` is set and
-`heartbeat()` fails, the code prints `[WARN]` and **returns a pod-local
-`PersistentClient`**. `get_vector_store()` is called **once**, at startup
-(`api.py:543`), so the pod stays on the private store for its whole lifetime even
-after chromadb returns.
+**Status: fixed for explicitly configured remote stores in this branch; not live
+until the API change is deployed.** When `CHROMA_SERVER_URL` is set, the client
+now verifies connectivity and raises on connection/authentication failure instead
+of returning a pod-local `PersistentClient`. This prevents an upload from looking
+successful while being written to an ephemeral split index. Tests cover the
+HTTPS/Bearer configuration and fail-closed behavior.
 
-In a single-replica deployment this is a graceful degradation. In a
-multi-replica deployment it is a **silent data split**: one replica serves
-documents another cannot find, with no error and no failed health check.
-
-**Fixed would mean:** make the fallback fatal when more than one replica is
-configured (e.g. `CHROMA_REQUIRED=1`), and expose which client is in use on
-`/health/ready`.
+The no-URL local `PersistentClient` remains intentionally available for
+single-process development. Production replicas must set the shared Railway URL.
+`/health` is still a process health check rather than a Chroma readiness probe.
 
 ### S9.5 `require_api_key` returns 503 with no `Retry-After`
 

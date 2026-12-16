@@ -22,7 +22,8 @@ then the default — so setting either form works.
 | Variable | Description | Default |
 |---|---|---|
 | `REDIS_URL` | Redis connection (also the shared fact store) | `redis://redis:6379` |
-| `CHROMA_SERVER_URL` | ChromaDB server for the shared vector index (all replicas) | unset → local `PersistentClient` |
+| `CHROMA_SERVER_URL` | Shared Chroma HTTP endpoint. Use Railway's public HTTPS URL from Render; unset uses local `PersistentClient` for development | unset |
+| `CHROMA_SERVER_TOKEN` | Bearer token for an authenticated remote Chroma server; required for HTTPS | unset |
 
 ## Models
 
@@ -67,7 +68,7 @@ then the default — so setting either form works.
 | `MCP_SERVER_URL` | MCP agent server base URL (SSE) | `http://mcp-server:8001/sse` (k8s: `http://llama-agent-mcp-server-service:8001/sse`) |
 
 The full agent list — token budgets per specialist, handoff sizes, cache TTLs — is
-in [`.env.example`](../.env.example), which documents 132 variables with the file
+in [`.env.example`](../.env.example), which documents 133 variables with the file
 that reads each one.
 
 ## Observability

@@ -115,23 +115,39 @@ to start in `production` without `JWT_SECRET_KEY`; that is deliberate.
 
 ---
 
-## Step 4 - a hosted ChromaDB
+## Step 4 - Railway-hosted ChromaDB
 
-The API boots without it - RAG is the only thing that needs it - so do this only
-after step 3 is green.
+The API on Render needs a shared, durable vector index. Its local Chroma fallback
+is useful for development but is not durable on Render's free filesystem. Railway
+can host the official Chroma server with a persistent volume. Because the API is
+on Render, it must connect to Railway's **public HTTPS domain**; Railway's private
+service DNS is not reachable across platforms. Check Railway's current volume and
+usage pricing before deploying; do not assume this adds no cost.
 
-1. **trychroma.com** (Chroma Cloud) has a free tier. Create a database, copy the
-   host URL.
-2. Set `CHROMA_SERVER_URL` on the Render API service and redeploy.
+1. Create a Railway service from this repository using
+   `deploy/paas/railway-chroma/Dockerfile`. The Chroma server listens on port 8000.
+2. Attach a Railway Volume mounted at **`/chroma/chroma`**. The service command
+   writes Chroma's database under this path.
+3. Protect the public endpoint with Chroma token authentication. On the Railway
+   service set:
 
-**Check:** `curl https://YOUR-API.onrender.com/health` still returns ok, and an
-upload followed by a question returns an answer that cites the file.
+   ```text
+   CHROMA_SERVER_AUTHN_PROVIDER=chromadb.auth.token_authn.TokenAuthenticationServerProvider
+   CHROMA_SERVER_AUTHN_CREDENTIALS=<your-random-token>
+   ```
 
-> **Alternative if Chroma Cloud is not free in your region:** run Chroma on Railway
-> from the same pinned image Compose uses -
-> `chromadb/chroma@sha256:1e0b73a187a28757c57...` (see `docker-compose.yml`).
-> **Uploads do not persist on Render's free tier**, so the vector store is the only
-> place a document survives a redeploy. This is the reduction that bites hardest.
+   Generate a long random token locally (for example, Python's
+   `secrets.token_hex(32)`). Do not paste it into chat or commit it.
+4. Enable Railway's public HTTPS domain. In Render's API environment set
+   `CHROMA_SERVER_URL=https://<that-domain>` and `CHROMA_SERVER_TOKEN` to the
+   **same token**. Save and redeploy the API. The app sends it as a Bearer token.
+5. Confirm the API logs that it connected to the shared Chroma server. If the
+   URL or token is wrong, the API now errors rather than silently storing uploads
+   in Render's local filesystem.
+
+**RAG test:** upload a small `.txt` file containing a distinctive fact, ask a
+question about that fact, and verify the answer cites the file. Then restart the
+API and ask again; a surviving answer confirms the Chroma volume kept the index.
 
 ---
 
@@ -222,22 +238,25 @@ deploy/paas/grafana-dashboard.json
 ```
 
 In Grafana: **Dashboards -> New -> Import -> Upload JSON file** -> pick that file
--> choose `grafanacloud-<yourstack>-prom` as the data source -> **Import**.
+-> choose `grafanacloud-<yourstack>-prom` as the data source -> **Import**. Grafana
+keeps imported dashboards separate from this repository, so later JSON fixes do not
+arrive automatically. Re-import the same UID (`llama-agent-api`) and choose
+**Overwrite** when Grafana asks to replace the existing dashboard.
 
 What it shows, and why each panel is there:
 
 | Panel | The question it answers |
 |---|---|
-| Requests/sec, 5xx/sec | Is the service being used, and is it failing |
+| App requests/sec (excluding `/health`), 5xx/sec | Product API traffic and failures |
 | Chat p90, time to first token | How long a user waits - the histogram buckets carry the product SLOs (10s quick, 90s agent) |
 | Request rate by endpoint | Which routes matter |
 | Response codes | 4xx vs 5xx after a release |
 | Chat latency p50/p90/p99 | The distribution, not an average |
 | Agent run time by outcome | ok / failed / cached / error, per agent |
 | LLM spend (USD) | Cumulative cost per model at Groq list prices |
-| LLM tokens in/out | Whether context is growing |
+| LLM tokens in/out over the selected range | Whether context is growing |
 | Container memory | 512 MB limit - the OOM warning |
-| Grounding & citation quality | Application correctness, not infrastructure health |
+| Grounding & citations | RAG/citation events in range; application quality, not infrastructure |
 
 The last two are the ones that make this an LLMOps dashboard rather than a
 generic API dashboard: one is a property of the process that no trace can

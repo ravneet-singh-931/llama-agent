@@ -253,13 +253,15 @@ therefore backed by shared infrastructure:
 | State | Shared backend | Fallback (single-replica / degraded) |
 |-------|---------------|--------------------------------------|
 | **Facts** (`remember` / `recall` / `show facts`) | **Redis** (`REDIS_URL`) — one hash `llama:facts` every replica reads/writes | pod-local JSON file (`memory/fact_memory.json`) when Redis is unreachable |
-| **Vector index** (document `search` / `list documents`) | **ChromaDB server** (`CHROMA_SERVER_URL`) — one index shared by every replica | pod-local ChromaDB (`PersistentClient`) when the server is unreachable |
+| **Vector index** (document `search` / `list documents`) | **ChromaDB server** (`CHROMA_SERVER_URL`) — one index shared by every replica | local `PersistentClient` only when no remote URL is configured; a configured remote failure raises |
 
 - `FactMemory` (`modules/memory.py`) connects to Redis on startup; if
   `REDIS_URL` is unset or down it transparently falls back to the JSON file,
   so local dev and the test suite (no Redis) are unaffected.
 - `get_vector_store()` (`modules/vector_store.py`) uses `chromadb.HttpClient`
-  when `CHROMA_SERVER_URL` is set, otherwise a local `PersistentClient`.
+  when `CHROMA_SERVER_URL` is set, adds TLS and a Bearer header for the Railway
+  HTTPS endpoint, and raises on remote failure instead of writing to a local split
+  index. With no URL it uses local `PersistentClient` for development.
 - The ReAct agent's document/fact tools are rebound at API startup to the
   same shared instances, so the agent and the REST API never diverge.
 
@@ -410,11 +412,11 @@ Two things this diagram does not say, both verified against the code:
   **shared ChromaDB service** over `CHROMA_SERVER_URL` (`docker-compose.yml:175`), so
   every replica reads and writes the same vector index, and the semantic cache lives in
   that same shared collection. Token generations, brute-force state, the token budget
-  and WebSocket tickets are all Redis-backed for the same reason. **The one thing that
-  is not replica-safe is the fallback**: if `chromadb` is unreachable at startup,
-  `get_vector_store()` logs `[WARN]` and returns a pod-local `PersistentClient`, which
-  recreates the original bug for that pod's whole lifetime. In a multi-replica
-  deployment that fallback should be fatal, not graceful.
+  and WebSocket tickets are all Redis-backed for the same reason. A configured remote
+  Chroma failure now raises rather than silently returning a pod-local index. **The
+  development fallback is still not replica-safe**: with no `CHROMA_SERVER_URL`, each
+  API process uses its own local `PersistentClient`; production replicas must set the
+  shared Railway endpoint.
 * **Server 2 is one `pg` and one `redis`, with no replication and no failover.** So
   "multi-server" here means *separating concerns*, not *high availability*: if Server 2
   dies, every replica loses its data tier at once. The App tier is horizontally
