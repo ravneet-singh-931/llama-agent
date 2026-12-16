@@ -11,7 +11,7 @@ run this repository the documented way, ignore everything here.
 
 | | Compose (the real one) | `deploy/paas/` (this folder) |
 |---|---|---|
-| **Services** | all 13 | 10 hosted, 3 not deployed |
+| **Services** | all 13 Compose services | 10 core services hosted, 3 omitted, plus a small Railway Chroma auth gateway |
 | **Cost** | $0 locally / ~$5-7 a month on one VPS | depends on provider allowances; Railway storage/usage may be billed |
 | **Setup time** | one command | 8 signups, roughly 2 hours |
 | **Monitoring** | Prometheus + Grafana + Loki, yours | Grafana Cloud free tier |
@@ -37,7 +37,7 @@ Ten hosted, three not deployed. Nothing is deleted; the three still run in Compo
 | 3 | **frontend** | Vercel | yes, generous | `NEXT_PUBLIC_API_URL` |
 | 4 | **postgres** | Neon | 0.5 GB | `DATABASE_URL` |
 | 5 | **redis** | Upstash | 10k commands/day | `REDIS_URL` (`rediss://`, TLS) |
-| 6 | **chromadb** | Railway (pinned Chroma image + persistent volume) | check current usage/volume price | `CHROMA_SERVER_URL` + `CHROMA_SERVER_TOKEN` |
+| 6 | **chromadb + auth gateway** | Railway (private Chroma image + persistent volume; public token-validating Nginx gateway) | check current usage/volume price | `CHROMA_SERVER_URL` + `CHROMA_SERVER_TOKEN` |
 | 7 | **prometheus** | **Grafana Cloud** (managed Prometheus) | 10k series | scrapes your public `/metrics` |
 | 8 | **grafana** | **Grafana Cloud** | included with 7 | import `config/grafana/` |
 | 9 | **loki** | **Grafana Cloud** | 50 GB logs | platform log drain |
@@ -45,7 +45,7 @@ Ten hosted, three not deployed. Nothing is deleted; the three still run in Compo
 
 | Not deployed | Why |
 |---|---|
-| `nginx` | Vercel and Render terminate TLS and route for you |
+| `nginx` (main app ingress) | Vercel and Render terminate TLS and route for the app; a separate Railway Nginx gateway protects Chroma |
 | `promtail` | The platform already ships logs; a log drain replaces it |
 | `node-exporter` | Reads host `/proc` and `/sys`. On PaaS that is the platform's host, not yours |
 
@@ -66,7 +66,7 @@ caused it.
 | **1** | Neon -> Postgres | you have a `postgresql://` URL and can connect |
 | **2** | Upstash -> Redis | you have a `rediss://` URL |
 | **3** | Render -> API | `https://<your-api>/health` returns OK |
-| **4** | Chroma host -> vector store | `/health` still OK and RAG returns results |
+| **4** | Railway Chroma + token gateway -> vector store | unauthenticated `/api/v2/auth/identity` gets 401; Render RAG request succeeds |
 | **5** | Render -> MCP server | its public URL responds, and the API's `/mcp/status` lists its tools |
 | **6** | Vercel -> frontend | the UI loads and can log in |
 | **7** | Grafana Cloud -> Prometheus + Grafana | a dashboard shows `llama_agent_*` metrics |
@@ -117,6 +117,8 @@ either accept it or pay $7 a month.
 | [`prometheus.cloud.yml`](prometheus.cloud.yml) | scrape config with public URLs, for step 7 |
 | [`env.paas.example`](env.paas.example) | every variable, annotated with which step fills it |
 | [`SETUP.md`](SETUP.md) | the screen-by-screen walkthrough |
+| [`railway-chroma/README.md`](railway-chroma/README.md) | private Chroma backend + volume setup |
+| [`railway-chroma-gateway/`](railway-chroma-gateway/) | Bearer-auth Nginx gateway for the public Render-to-Railway path |
 
 Everything else the deployment needs already exists at the repository root. This folder
 does not fork any of it.

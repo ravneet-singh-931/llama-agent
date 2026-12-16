@@ -22,8 +22,8 @@ then the default — so setting either form works.
 | Variable | Description | Default |
 |---|---|---|
 | `REDIS_URL` | Redis connection (also the shared fact store) | `redis://redis:6379` |
-| `CHROMA_SERVER_URL` | Shared Chroma HTTP endpoint. Use Railway's public HTTPS URL from Render; unset uses local `PersistentClient` for development | unset |
-| `CHROMA_SERVER_TOKEN` | Bearer token for an authenticated remote Chroma server; required for HTTPS | unset |
+| `CHROMA_SERVER_URL` | Shared Chroma HTTP endpoint. For Render, use the Railway gateway's public HTTPS URL (the Chroma backend remains private); unset uses local `PersistentClient` for development | unset |
+| `CHROMA_SERVER_TOKEN` | Bearer token validated by the Railway Chroma gateway; required for HTTPS remote Chroma | unset |
 
 ## Models
 

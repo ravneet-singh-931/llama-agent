@@ -800,16 +800,20 @@ store (S9.4) passes readiness and serves from a split index.
 
 ### S9.4 The Chroma fallback silently recreates the multi-replica bug
 
-**Status: fixed for explicitly configured remote stores in this branch; not live
-until the API change is deployed.** When `CHROMA_SERVER_URL` is set, the client
+**Status: client-side fail-closed behavior is merged; the Railway auth gateway is
+not live until that service is deployed.** When `CHROMA_SERVER_URL` is set, the client
 now verifies connectivity and raises on connection/authentication failure instead
 of returning a pod-local `PersistentClient`. This prevents an upload from looking
 successful while being written to an ephemeral split index. Tests cover the
 HTTPS/Bearer configuration and fail-closed behavior.
 
 The no-URL local `PersistentClient` remains intentionally available for
-single-process development. Production replicas must set the shared Railway URL.
-`/health` is still a process health check rather than a Chroma readiness probe.
+single-process development. In the PaaS setup, `CHROMA_SERVER_URL` must point to the
+public Railway **Bearer-auth gateway**, not directly to Chroma. The pinned `chroma
+run` Rust frontend does not apply the Python `CHROMA_SERVER_AUTHN_PROVIDER` settings;
+the Railway gateway enforces the token and forwards only authorized requests over
+private networking. Production replicas must set the gateway URL. `/health` is still
+a process health check rather than a Chroma readiness probe.
 
 ### S9.5 `require_api_key` returns 503 with no `Retry-After`
 
