@@ -41,6 +41,8 @@ from sqlalchemy.orm import (
 )
 from sqlalchemy.dialects.postgresql import UUID
 
+from modules.database_url import to_sync_sqlalchemy_url
+
 # For password hashing (bcrypt directly — passlib incompatible with bcrypt 5.x)
 import bcrypt as _bcrypt
 
@@ -340,15 +342,9 @@ class DatabaseManager:
                         os.environ["ALEMBIC_DATABASE_URL"] = previous
                 return "adopted" if adopted else "migrated"
 
-            def _sync(url: str) -> str:
-                for a, b in (("postgresql+asyncpg://", "postgresql+psycopg2://"),
-                             ("postgresql+psycopg://", "postgresql+psycopg2://"),
-                             ("sqlite+aiosqlite://", "sqlite://")):
-                    if url.startswith(a):
-                        return b + url[len(a):]
-                return url
-
-            result = await asyncio.to_thread(_run, _sync(self.database_url))
+            result = await asyncio.to_thread(
+                _run, to_sync_sqlalchemy_url(self.database_url)
+            )
             print(f"✅ Database schema ready ({result})")
             return result
         except Exception as e:

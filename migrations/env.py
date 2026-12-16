@@ -15,8 +15,9 @@ and the application would still be broken.
 **2. Async URLs are converted, not required to be different.**
 
 The app uses `postgresql+asyncpg://`. Alembic runs migrations synchronously, so
-the driver name is rewritten to a synchronous one here. The URL itself — host,
-port, database, credentials — is untouched.
+the driver name is rewritten to a synchronous one here. The host, port, database,
+credentials, and unrelated query options stay the same; asyncpg's `ssl` option is
+renamed to psycopg2/libpq's `sslmode` for the synchronous connection.
 """
 
 import os
@@ -30,6 +31,7 @@ from sqlalchemy import engine_from_config, pool
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from modules.database import Base          # noqa: E402
+from modules.database_url import to_sync_sqlalchemy_url  # noqa: E402
 from modules.secrets import resolve_database_url   # noqa: E402
 
 config = context.config
@@ -55,18 +57,10 @@ target_metadata = Base.metadata
 def _sync_url(url: str) -> str:
     """Return a URL Alembic can drive synchronously.
 
-    Only the driver is swapped; every other part of the URL is preserved so the
-    migration always targets the database the application will use.
+    The driver and its SSL query-option name are adapted for psycopg2; the
+    database, credentials, and unrelated query parameters remain unchanged.
     """
-    replacements = {
-        "postgresql+asyncpg://": "postgresql+psycopg2://",
-        "postgresql+psycopg://": "postgresql+psycopg2://",
-        "sqlite+aiosqlite://": "sqlite://",
-    }
-    for async_driver, sync_driver in replacements.items():
-        if url.startswith(async_driver):
-            return sync_driver + url[len(async_driver):]
-    return url
+    return to_sync_sqlalchemy_url(url)
 
 
 def get_url() -> str:

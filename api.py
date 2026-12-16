@@ -504,9 +504,11 @@ def _run_db_health_check() -> Dict:
         import psycopg2
         from modules.database_improvements import db_health_check
 
+        from modules.database_url import to_psycopg2_url
         from modules.secrets import resolve_database_url
+
         db_url = resolve_database_url()
-        sync_url = db_url.replace("postgresql+asyncpg://", "postgresql://")
+        sync_url = to_psycopg2_url(db_url)
         conn = psycopg2.connect(sync_url, connect_timeout=3)
         try:
             return db_health_check.run_health_check(conn)
