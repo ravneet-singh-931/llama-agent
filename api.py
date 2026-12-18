@@ -176,6 +176,11 @@ async def _shared_state(name: str, key: str) -> dict:
 DOWNSTREAM_TIMEOUT = float(os.getenv("DOWNSTREAM_TIMEOUT", "30"))
 MCP_TIMEOUT = float(os.getenv("MCP_TIMEOUT", "25"))
 AGENT_TIMEOUT = float(os.getenv("AGENT_TIMEOUT", "60"))
+# Database setup is optional for serving the core API and must never hold the
+# ASGI lifespan open forever. In particular, asyncpg/Alembic connections can
+# stall before a server socket is available for Render's /health probe.
+DB_INIT_TIMEOUT_SECONDS = 15.0
+DB_HEALTH_CHECK_TIMEOUT_SECONDS = 4.0
 # Hard cap on a single /chat/stream response. The agent streaming loops are
 # synchronous generators (they block the event loop per chunk), so we cannot
 # wrap them in asyncio.wait_for without breaking the SSE yield protocol. Instead
@@ -615,23 +620,65 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"⚠️  Could not re-index uploads directory: {e}")
     
-    # Initialize database (if enabled)
+    # Initialize database (if enabled). The API can still serve health, docs,
+    # and model-backed requests in its documented degraded mode, so database
+    # connectivity/migrations must not block Uvicorn from binding its port.
+    # Render checks /health only after this lifespan finishes.
+    app.state.feature_flags = feature_flags
+    app.state.db_health_result = {"status": "disabled"}
     if config.features.enable_auth:
+        db_initialized = False
         try:
             db = get_db_manager()
-            await db.init_db()
+            await asyncio.wait_for(
+                db.init_db(), timeout=DB_INIT_TIMEOUT_SECONDS
+            )
+            db_initialized = True
             print("✅ Database initialized")
+        except asyncio.TimeoutError:
+            print(
+                "⚠️  Database not available: initialization timed out after "
+                f"{DB_INIT_TIMEOUT_SECONDS:.0f}s; continuing in degraded mode"
+            )
         except Exception as e:
-            print(f"⚠️  Database not available: {e}")
-            print("   Running without persistence (memory-only mode)")
-    
-    # Enterprise: database health check + feature flags
-    app.state.feature_flags = feature_flags
-    app.state.db_health_result = _run_db_health_check()
-    if app.state.db_health_result.get("status") == "healthy":
-        print("✅ Database health check passed")
-    else:
-        print(f"⚠️  Database health check unavailable: {app.state.db_health_result.get('error', 'unknown')}")
+            # Do not print driver exception text here; connection errors can
+            # include a hostname or URL details. The type is enough to find the
+            # failing phase without risking credentials in service logs.
+            print(
+                "⚠️  Database not available: initialization failed "
+                f"({type(e).__name__}); continuing in degraded mode"
+            )
+
+        if db_initialized:
+            try:
+                app.state.db_health_result = await asyncio.wait_for(
+                    asyncio.to_thread(_run_db_health_check),
+                    timeout=DB_HEALTH_CHECK_TIMEOUT_SECONDS,
+                )
+            except asyncio.TimeoutError:
+                app.state.db_health_result = {
+                    "status": "unavailable",
+                    "error": "database health check timed out",
+                }
+            except Exception as e:
+                app.state.db_health_result = {
+                    "status": "unavailable",
+                    "error": f"database health check failed ({type(e).__name__})",
+                }
+
+            if app.state.db_health_result.get("status") == "healthy":
+                print("✅ Database health check passed")
+            else:
+                print(
+                    "⚠️  Database health check unavailable: "
+                    f"{app.state.db_health_result.get('error', 'unknown')}"
+                )
+        else:
+            app.state.db_health_result = {
+                "status": "unavailable",
+                "error": "database initialization failed or timed out",
+            }
+            print("   Continuing without database-backed features")
     
     # Enterprise: initial alert sweep so the monitoring stack has a baseline
     triggered = alert_manager.check_alerts(_alert_metrics())
@@ -961,12 +1008,27 @@ def require_api_key() -> None:
 
 @app.get("/health", response_model=HealthResponse)
 async def health_check():
-    """Health check endpoint"""
+    """Report process liveness and accurately identify degraded dependencies.
+
+    The HTTP 200 is the liveness signal Render uses; optional persistence does
+    not make the API process unable to serve. Its state is reported separately
+    so a live-but-degraded instance is not mistaken for a healthy database.
+    """
     monitor = app.state.monitor
     health = monitor.get_health()
-    
+    config = get_config()
+    db_health = getattr(app.state, "db_health_result", {"status": "unavailable"})
+    database_status = (
+        "disabled" if not config.features.enable_auth
+        else "active" if db_health.get("status") == "healthy"
+        else "unavailable"
+    )
+    service_status = (
+        "degraded" if database_status == "unavailable" else health["status"]
+    )
+
     return HealthResponse(
-        status=health["status"],
+        status=service_status,
         uptime=health["uptime_human"],
         version="3.5.6",
         modules={
@@ -974,8 +1036,8 @@ async def health_check():
             "rag": "active",
             "monitoring": "active",
             "llm_key": "configured" if _llm_key_configured() else "missing",
-            "database": "active" if get_config().features.enable_auth else "disabled",
-            "websocket": "active" if get_config().features.enable_websockets else "disabled",
+            "database": database_status,
+            "websocket": "active" if config.features.enable_websockets else "disabled",
         }
     )
 

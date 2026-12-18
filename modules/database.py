@@ -215,6 +215,12 @@ class Document(Base):
     )
 
 
+# Keep outbound connection attempts bounded during startup. The asyncpg and
+# aiosqlite dialects both accept a ``timeout`` connect argument; Alembic's
+# psycopg2 engine uses the corresponding ``connect_timeout`` option below.
+DB_CONNECT_TIMEOUT_SECONDS = 5
+
+
 # ============ DATABASE MANAGER ============
 
 
@@ -249,6 +255,7 @@ class DatabaseManager:
             pool_size=20,
             max_overflow=10,
             pool_pre_ping=True,  # Auto-reconnect on connection loss
+            connect_args={"timeout": DB_CONNECT_TIMEOUT_SECONDS},
         )
         self.session_factory = async_sessionmaker(
             self.engine,

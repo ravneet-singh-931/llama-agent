@@ -68,7 +68,8 @@ RUN apt-get update && apt-get install -y \
 # The code in /app stays owned by root: the app can't modify its own code.
 RUN groupadd --gid 1000 app \
     && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/app --shell /usr/sbin/nologin app
-ENV HOME=/home/app
+ENV HOME=/home/app \
+    PYTHONUNBUFFERED=1
 
 # Set working directory inside image to /app
 #   - All subsequent COPY, RUN, CMD will be relative to /app

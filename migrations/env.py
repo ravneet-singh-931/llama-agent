@@ -30,7 +30,7 @@ from sqlalchemy import engine_from_config, pool
 # Make the repository importable when alembic is run from anywhere.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from modules.database import Base          # noqa: E402
+from modules.database import Base, DB_CONNECT_TIMEOUT_SECONDS  # noqa: E402
 from modules.database_url import to_sync_sqlalchemy_url  # noqa: E402
 from modules.secrets import resolve_database_url   # noqa: E402
 
@@ -86,10 +86,21 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     section = config.get_section(config.config_ini_section, {})
-    section["sqlalchemy.url"] = get_url()
+    database_url = get_url()
+    section["sqlalchemy.url"] = database_url
+    # A dead/unreachable Neon endpoint must not leave the API's lifespan waiting
+    # for libpq's default (unbounded) connect timeout during startup migrations.
+    connect_args = (
+        {"connect_timeout": DB_CONNECT_TIMEOUT_SECONDS}
+        if database_url.startswith(("postgres:", "postgresql"))
+        else {}
+    )
 
     connectable = engine_from_config(
-        section, prefix="sqlalchemy.", poolclass=pool.NullPool
+        section,
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+        connect_args=connect_args,
     )
     with connectable.connect() as connection:
         context.configure(

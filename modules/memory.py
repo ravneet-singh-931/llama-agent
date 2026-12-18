@@ -369,7 +369,10 @@ def _connect_redis(label: str):
     try:
         import redis
         client = redis.from_url(
-            redis_url, decode_responses=True, socket_connect_timeout=2
+            redis_url,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
         )
         client.ping()
         return client
@@ -418,7 +421,10 @@ class FactMemory:
         try:
             import redis
             client = redis.from_url(
-                redis_url, decode_responses=True, socket_connect_timeout=2
+                redis_url,
+                decode_responses=True,
+                socket_connect_timeout=2,
+                socket_timeout=2,
             )
             client.ping()
             return client
