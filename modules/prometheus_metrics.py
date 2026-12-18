@@ -117,6 +117,26 @@ LLM_COMPONENTS = ("research", "coder", "writer", "analyzer", "planner",
                   "chat", "doc_answer", "rag", "router", "judge", "other")
 AGENT_RUN_OUTCOMES = ("ok", "failed", "cached", "error", "cancelled")
 
+# Redis read-through cache outcomes. This deliberately measures reads through
+# modules.redis_store.get_json, not the separate in-process RAG semantic cache.
+# The fixed result label keeps the series count bounded and separates an empty
+# cache from a Redis connection/JSON error.
+REDIS_CACHE_ACCESS_OUTCOMES = ("hit", "miss", "error")
+REDIS_CACHE_ACCESSES = Counter(
+    "llama_agent_redis_cache_accesses_total",
+    "Redis JSON-cache reads by result; hit/miss exclude failed reads",
+    ["outcome"],
+)
+
+
+def record_redis_cache_access(outcome: str) -> None:
+    """Record one Redis JSON-cache read result. Telemetry never breaks a read."""
+    try:
+        result = outcome if outcome in REDIS_CACHE_ACCESS_OUTCOMES else "error"
+        REDIS_CACHE_ACCESSES.labels(outcome=result).inc()
+    except Exception as _e:
+        degrade("Redis cache access metric dropped", _e)
+
 AGENT_RUN_SECONDS = Histogram(
     "llama_agent_agent_run_seconds",
     "Wall time of one agent run (one specialist agent task), by outcome: "
@@ -155,7 +175,7 @@ def record_agent_run(agent: str, seconds: float, outcome: str) -> None:
 # The HTTP histogram above has one label for all of /chat/stream, where a
 # general-chat reply takes ~1 s and an @team answer several minutes. The SLOs
 # need the route, and whether the user got an answer or a failure notice.
-CHAT_ROUTES = ("command", "document", "general", "agent", "team")
+CHAT_ROUTES = ("command", "document", "greeting", "general", "agent", "team")
 CHAT_OUTCOMES = ("ok", "failed", "error", "cancelled")
 # Must contain the SLO thresholds (10 s quick answers, 90 s agent answers).
 CHAT_BUCKETS = [0.5, 1, 2.5, 5, 10, 20, 30, 60, 90, 120, 180, 300, 600]
@@ -312,6 +332,54 @@ def record_tool_seconds(tool: str, seconds: float) -> None:
         ).observe(max(0.0, float(seconds)))
     except Exception as _e:  # nosec B110 - telemetry must never fail a tool call
         degrade("tool duration not observed (histogram undercounts)", _e)
+
+
+# Outcomes emitted by the REST API's /mcp/tools integration. Tool names are a
+# fixed allow-list matching mcp_agents_server.py; arbitrary caller-supplied
+# names are grouped under "other" to prevent unbounded metric cardinality.
+MCP_TOOL_NAMES = (
+    "research_agent",
+    "coder_agent",
+    "writer_agent",
+    "analyzer_agent",
+    "planner_agent",
+    "collaborate",
+    "team_status",
+    "other",
+)
+MCP_TOOL_OUTCOMES = (
+    "ok",
+    "mcp_error",
+    "timeout",
+    "unavailable",
+    "error",
+    "disabled",
+)
+MCP_TOOL_CALLS = Counter(
+    "llama_agent_mcp_tool_calls_total",
+    "MCP tool calls by bounded tool name and result",
+    ["tool", "outcome"],
+)
+MCP_TOOL_CALL_SECONDS = Histogram(
+    "llama_agent_mcp_tool_call_seconds",
+    "End-to-end API duration of one MCP tool call by tool and result",
+    ["tool", "outcome"],
+    buckets=[0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300],
+)
+
+
+def record_mcp_tool_call(tool: str, seconds: float, outcome: str) -> None:
+    """Record one /mcp/tools attempt without ever affecting the response."""
+    try:
+        tool_label = tool if tool in MCP_TOOL_NAMES else "other"
+        outcome_label = outcome if outcome in MCP_TOOL_OUTCOMES else "error"
+        duration = max(0.0, float(seconds))
+        MCP_TOOL_CALLS.labels(tool=tool_label, outcome=outcome_label).inc()
+        MCP_TOOL_CALL_SECONDS.labels(
+            tool=tool_label, outcome=outcome_label
+        ).observe(duration)
+    except Exception as _e:
+        degrade("MCP tool metrics dropped", _e)
 
 
 def tool_span(name: str, seconds: float, ok: bool = True, detail: str = ""):

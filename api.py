@@ -71,6 +71,7 @@ from modules.prometheus_metrics import (
     init_metrics,
     metrics_endpoint,
     prometheus_middleware,
+    record_mcp_tool_call,
     timed_chat_stream,
 )
 
@@ -2970,32 +2971,51 @@ async def mcp_tool_call(request: MCPToolRequest, user = Depends(get_current_user
     """Invoke a tool on the MCP Agent Server over the MCP protocol (SSE).
 
     Requires login: each call runs LLM-backed agents (real cost), so it is
-    not available to anonymous visitors.
+    not available to anonymous visitors. Calls are measured with bounded tool
+    and outcome labels; prompts, arguments, and user IDs are never metric labels.
 
     Example body:
         {"name": "coder_agent", "arguments": {"task": "write a python function to sort a list"}}
     """
-    # Enterprise: feature flag gating
-    if not feature_flags.is_enabled("enable_mcp_agents"):
-        raise HTTPException(status_code=404, detail="MCP agents disabled (feature flag)")
-    business_metrics.record_feature_usage("mcp_tool_call")
-    # Track real usage for the Agent Team dashboard (team_status runs no agent)
-    agent_keys = _MCP_TOOL_TO_AGENT.get(request.name)
-    if agent_keys:
-        await _record_agent_usage(agent_keys)
-    if _mcp_circuit_open():
-        raise HTTPException(status_code=503, detail="MCP server temporarily unavailable")
+    started = time.monotonic()
+    outcome = "error"
     try:
-        result = await asyncio.wait_for(
-            call_mcp_tool(request.name, request.arguments), timeout=MCP_TIMEOUT
-        )
+        # Enterprise: feature flag gating
+        if not feature_flags.is_enabled("enable_mcp_agents"):
+            outcome = "disabled"
+            raise HTTPException(
+                status_code=404, detail="MCP agents disabled (feature flag)"
+            )
+        business_metrics.record_feature_usage("mcp_tool_call")
+        # Track real usage for the Agent Team dashboard (team_status runs no agent)
+        agent_keys = _MCP_TOOL_TO_AGENT.get(request.name)
+        if agent_keys:
+            await _record_agent_usage(agent_keys)
+        if _mcp_circuit_open():
+            outcome = "unavailable"
+            raise HTTPException(
+                status_code=503, detail="MCP server temporarily unavailable"
+            )
+        try:
+            result = await asyncio.wait_for(
+                call_mcp_tool(request.name, request.arguments), timeout=MCP_TIMEOUT
+            )
+        except asyncio.TimeoutError:
+            outcome = "timeout"
+            _mcp_record_failure()
+            raise HTTPException(status_code=504, detail="MCP tool call timed out")
+        except HTTPException as exc:
+            outcome = (
+                "unavailable" if exc.status_code in (502, 503, 504) else "mcp_error"
+            )
+            raise
+        except Exception:
+            outcome = "error"
+            _mcp_record_failure()
+            raise HTTPException(status_code=502, detail="MCP tool call failed")
+
         _mcp_record_success()
+        outcome = "mcp_error" if isinstance(result, dict) and result.get("isError") else "ok"
         return result
-    except asyncio.TimeoutError:
-        _mcp_record_failure()
-        raise HTTPException(status_code=504, detail="MCP tool call timed out")
-    except HTTPException:
-        raise
-    except Exception :
-        _mcp_record_failure()
-        raise HTTPException(status_code=502, detail="MCP tool call failed")
+    finally:
+        record_mcp_tool_call(request.name, time.monotonic() - started, outcome)

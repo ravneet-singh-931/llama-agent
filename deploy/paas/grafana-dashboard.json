@@ -25,13 +25,95 @@
   "liveNow": false,
   "panels": [
     {
+      "id": 1,
       "type": "stat",
-      "title": "Application requests / sec",
+      "title": "API scrape health",
+      "description": "Prometheus target health for the configured llama-agent-api /metrics scrape. Handles Grafana Cloud's generated job label via scrape_job, with job as a fallback for self-managed Prometheus. 1 means the target was scraped successfully; 0 or no series means the scrape is down or labels differ. This does not verify PostgreSQL, Redis, MCP, or application-level health.",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max(up{scrape_job=\"llama-agent-api\"}) or max(up{job=\"llama-agent-api\"})",
+          "refId": "A",
+          "editorMode": "code",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "NO SCRAPE DATA",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "noValue": "NO SCRAPE DATA"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "API requests / sec",
       "description": "Application request rate excluding Render /health probes. This is a better signal of product/API use than total traffic; the endpoint breakdown below still includes health checks. A blank result means no application requests in the rate window, while all panels going blank points to a scrape issue.",
       "gridPos": {
         "h": 5,
-        "w": 3,
-        "x": 0,
+        "w": 4,
+        "x": 4,
         "y": 0
       },
       "datasource": {
@@ -76,13 +158,14 @@
       }
     },
     {
+      "id": 3,
       "type": "stat",
-      "title": "HTTP 5xx / sec",
-      "description": "Server errors per second. Any sustained value above zero is a real incident - this is the panel an alert should fire on. The query ends in 'or vector(0)' so that a healthy service reads 0 rather than 'No data': silence and zero must not look the same on a panel whose job is to reassure. The trade-off is that a flat 0 is also what you would see if scraping stopped entirely, so treat *every panel going blank at once* - not this one alone - as the signal that the scrape is down.",
+      "title": "5xx Rate",
+      "description": "Server-side HTTP 5xx responses per second. Zero means no server errors were observed; if scraping stops this fallback also reads zero, so check API scrape health. Includes API/MCP endpoint failures that surface as HTTP 5xx; a successful MCP response with isError=true is tracked separately in the MCP tool outcome panel.",
       "gridPos": {
         "h": 5,
-        "w": 3,
-        "x": 3,
+        "w": 4,
+        "x": 8,
         "y": 0
       },
       "datasource": {
@@ -143,13 +226,14 @@
       }
     },
     {
+      "id": 4,
       "type": "stat",
       "title": "Chat p90",
       "description": "The 90th percentile of how long a user waits for a full /chat/stream answer. The histogram buckets carry the product SLOs at 10s (quick) and 90s (agent), so this number maps directly to a promise rather than being a vague latency figure.",
       "gridPos": {
         "h": 5,
-        "w": 3,
-        "x": 6,
+        "w": 4,
+        "x": 12,
         "y": 0
       },
       "datasource": {
@@ -192,7 +276,8 @@
               }
             ]
           },
-          "decimals": 2
+          "decimals": 2,
+          "noValue": "No chat samples"
         },
         "overrides": []
       },
@@ -204,19 +289,21 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
-        "textMode": "auto"
+        "textMode": "auto",
+        "noValue": "No chat samples"
       }
     },
     {
+      "id": 5,
       "type": "stat",
-      "title": "Time to first token",
+      "title": "TTFT p90",
       "description": "How long until the user sees anything. Different from total chat time: a 60s answer that starts streaming in 2s feels fast, and this is the metric that captures that.",
       "gridPos": {
         "h": 5,
-        "w": 3,
-        "x": 9,
+        "w": 4,
+        "x": 16,
         "y": 0
       },
       "datasource": {
@@ -259,7 +346,8 @@
               }
             ]
           },
-          "decimals": 2
+          "decimals": 2,
+          "noValue": "No streamed chat samples"
         },
         "overrides": []
       },
@@ -271,12 +359,69 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "background",
+        "colorMode": "value",
         "graphMode": "none",
-        "textMode": "auto"
+        "textMode": "auto",
+        "noValue": "No streamed chat samples"
       }
     },
     {
+      "id": 6,
+      "type": "stat",
+      "title": "Redis cache hit rate",
+      "description": "Successful hits divided by successful hit+miss reads in modules.redis_store over the selected range. Failed Redis/JSON reads are excluded from the denominator and shown in the Redis access outcomes panel. This is not the in-process RAG semantic-cache hit rate. No reads produces no value.",
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 20,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(increase(llama_agent_redis_cache_accesses_total{outcome=\"hit\"}[$__range])) / sum(increase(llama_agent_redis_cache_accesses_total{outcome=~\"hit|miss\"}[$__range]))",
+          "refId": "A",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "legendFormat": "hit rate"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "No Redis reads",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "noValue": "No Redis reads"
+      }
+    },
+    {
+      "id": 7,
       "type": "timeseries",
       "title": "Request rate by endpoint",
       "description": "Which routes are actually used. Health checks will dominate - that is normal for a free-tier PaaS and is the baseline everything else sits on.",
@@ -331,6 +476,7 @@
       }
     },
     {
+      "id": 8,
       "type": "timeseries",
       "title": "Response codes",
       "description": "Every response, split by status. A rising 4xx band after a release is usually a client contract break; 5xx is the server's fault.",
@@ -385,6 +531,7 @@
       }
     },
     {
+      "id": 9,
       "type": "timeseries",
       "title": "Chat latency percentiles",
       "description": "p50/p90/p99 of total chat time. Comparing p50 with p99 is the honest way to describe user experience: most people see the p50, the unhappy ones see the p99.",
@@ -461,9 +608,10 @@
       }
     },
     {
+      "id": 10,
       "type": "timeseries",
-      "title": "Agent run time, split by outcome",
-      "description": "One specialist agent's wall time, by ok / failed / cached / error / cancelled. 'cached' being fast is the cache working; a wide 'failed' band is a prompt problem, not a infrastructure problem.",
+      "title": "Specialist agent p90 latency",
+      "description": "90th-percentile wall time by specialist agent (research, coder, writer, analyzer, planner), excluding cancelled runs. Direct/default chat and @team are not agent labels in this metric; see the chat route panels below.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -480,11 +628,11 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "histogram_quantile(0.9, sum by (le, outcome) (rate(llama_agent_agent_run_seconds_bucket[10m])))",
+          "expr": "histogram_quantile(0.9, sum by (le, agent) (rate(llama_agent_agent_run_seconds_bucket{outcome!=\"cancelled\"}[10m])))",
           "refId": "A",
           "editorMode": "code",
           "range": true,
-          "legendFormat": "{{outcome}}"
+          "legendFormat": "{{agent}}"
         }
       ],
       "fieldConfig": {
@@ -515,12 +663,13 @@
       }
     },
     {
+      "id": 11,
       "type": "timeseries",
-      "title": "LLM spend (USD, cumulative)",
-      "description": "Estimated spend at Groq list prices, accumulated per model. Reads 0 until the first LLM call is recorded - which is the true answer, not a broken panel. Zero here is also what a dead scrape looks like, so treat every panel going blank at once, not this one, as the scrape being down.",
+      "title": "Specialist agent invocation rate",
+      "description": "Specialist-agent run rate, excluding cancelled runs. Labels are the instrumented agents only: research, coder, writer, analyzer, and planner.",
       "gridPos": {
         "h": 8,
-        "w": 12,
+        "w": 8,
         "x": 0,
         "y": 21
       },
@@ -534,7 +683,392 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(sum by (model) (llama_agent_llm_cost_usd_total)) or vector(0)",
+          "expr": "sum by (agent) (rate(llama_agent_agent_run_seconds_count{outcome!=\"cancelled\"}[5m]))",
+          "refId": "A",
+          "editorMode": "code",
+          "range": true,
+          "legendFormat": "{{agent}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10
+          },
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Specialist agent outcomes",
+      "description": "Run rate split by outcome across the instrumented specialist agents (research, coder, writer, analyzer, planner). Includes ok, failed, cached, error, and cancelled runs. This is a result rate, not a success percentage; use the adjacent agent panels for per-agent invocation and latency.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 21
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (rate(llama_agent_agent_run_seconds_count[5m]))",
+          "refId": "A",
+          "editorMode": "code",
+          "range": true,
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10
+          },
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Chat invocation rate by route",
+      "description": "Request rate for /chat/stream by measured route. general is the direct/default ReAct path, agent is a single specialist path, and team is the @team path. This is one chat request per route call, not one count per specialist in @team.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 21
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (route) (rate(llama_agent_chat_seconds_count{route=~\"general|agent|team\"}[5m]))",
+          "refId": "A",
+          "editorMode": "code",
+          "range": true,
+          "legendFormat": "{{route}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10
+          },
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Direct, specialist & @team chat p90",
+      "description": "p90 end-to-end /chat/stream duration by route, excluding cancelled streams. general maps to direct/default chat, agent to one specialist, and team to @team.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 29
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.9, sum by (route, le) (rate(llama_agent_chat_seconds_bucket{route=~\"general|agent|team\",outcome!=\"cancelled\"}[10m])))",
+          "refId": "A",
+          "editorMode": "code",
+          "range": true,
+          "legendFormat": "{{route}} p90"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "MCP tool calls by outcome",
+      "description": "Rate of authenticated /mcp/tools handler calls by bounded result. ok is a non-error MCP result; mcp_error includes an MCP isError result or an MCP-layer HTTP error; timeout is the API wait_for timeout; unavailable is the circuit breaker/502-504 class; error is an unexpected failure; disabled is rejected by the feature flag. No prompts, arguments, or user IDs are metric labels.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 29
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (rate(llama_agent_mcp_tool_calls_total[5m]))",
+          "refId": "A",
+          "editorMode": "code",
+          "range": true,
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10
+          },
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "MCP tool p90 latency by tool",
+      "description": "90th-percentile end-to-end API duration for /mcp/tools, grouped by the server tool name (unknown names are bucketed as other). Feature-disabled requests are excluded because they never reach the MCP server.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 37
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.9, sum by (le, tool) (rate(llama_agent_mcp_tool_call_seconds_bucket{outcome!=\"disabled\"}[10m])))",
+          "refId": "A",
+          "editorMode": "code",
+          "range": true,
+          "legendFormat": "{{tool}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10
+          },
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Redis cache read outcomes",
+      "description": "Read-through JSON-cache reads by hit, miss, or error. Errors include Redis connection failures and invalid cached JSON. These counters exclude writes and are distinct from the in-process RAG semantic cache.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 37
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (rate(llama_agent_redis_cache_accesses_total[5m]))",
+          "refId": "A",
+          "editorMode": "code",
+          "range": true,
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10
+          },
+          "decimals": 3
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "LLM spend (USD, cumulative)",
+      "description": "Estimated Groq-list-price spend, cumulative by non-empty model label. No series means no LLM cost was recorded; no synthetic Value row is added.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 45
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (model) (llama_agent_llm_cost_usd_total{model!=\"\"})",
           "refId": "A",
           "editorMode": "code",
           "range": true,
@@ -568,14 +1102,15 @@
       }
     },
     {
+      "id": 19,
       "type": "timeseries",
       "title": "LLM tokens (selected range)",
-      "description": "Input and output token counts over the selected dashboard time range, rather than a per-second rate that hides occasional calls. Choose a shorter range to inspect a single test. A zero means no token usage was recorded in that window; the cumulative spend panel provides an independent check. If every panel goes blank, check the scrape.",
+      "description": "Input and output token counts over the selected range, grouped by their non-empty kind label. No series means no token use was recorded; the query does not add an unlabelled zero/Value row.",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 21
+        "y": 45
       },
       "datasource": {
         "type": "prometheus",
@@ -587,7 +1122,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(round(sum by (kind) (increase(llama_agent_llm_tokens_total[$__range]))) or vector(0))",
+          "expr": "round(sum by (kind) (increase(llama_agent_llm_tokens_total{model!=\"\"}[$__range])))",
           "refId": "A",
           "editorMode": "code",
           "range": true,
@@ -622,6 +1157,7 @@
       }
     },
     {
+      "id": 20,
       "type": "timeseries",
       "title": "Container memory",
       "description": "Render's free instance has 512 MB. This is the panel that warns you before the OOM killer does - and it is exactly the kind of question a trace store cannot answer, because memory is a property of the process, not of any one request.",
@@ -629,7 +1165,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 29
+        "y": 53
       },
       "datasource": {
         "type": "prometheus",
@@ -676,14 +1212,15 @@
       }
     },
     {
+      "id": 21,
       "type": "timeseries",
-      "title": "Grounding & citation quality",
-      "description": "Application-level quality events in the selected time range, not infrastructure health: grounded claims by result and citation failures by kind. A simple greeting may produce no RAG/citation events. Zero means no events were recorded, not that answer quality was proven perfect; if every panel goes blank, check the scrape.",
+      "title": "RAG grounding & citation events",
+      "description": "RAG-only event counts for grounding checks and citation failures in the selected time range. A zero means no such events were recorded; a dead scrape also yields zero, so check API scrape health. It is not a quality score or proof that retrieval/citations are correct. Chroma/RAG verification must run before using this panel as evidence.",
       "gridPos": {
         "h": 8,
         "w": 16,
         "x": 8,
-        "y": 29
+        "y": 53
       },
       "datasource": {
         "type": "prometheus",
@@ -774,6 +1311,6 @@
   "timezone": "browser",
   "title": "Llama Agent - API & LLMOps",
   "uid": "llama-agent-api",
-  "version": 1,
+  "version": 2,
   "weekStart": ""
 }

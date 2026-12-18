@@ -72,12 +72,37 @@ def test_a_successful_call_returns_the_client_result(mcp_user, monkeypatch):
         return {"tool": name, "isError": False, "result": "def f(): pass"}
 
     monkeypatch.setattr(api, "call_mcp_tool", _fake)
+    recorded = []
+    monkeypatch.setattr(
+        api, "record_mcp_tool_call",
+        lambda tool, seconds, outcome: recorded.append((tool, seconds, outcome)),
+    )
 
     r = _call(mcp_user, "coder_agent", {"task": "write a sort"})
     assert r.status_code == 200, r.text
     assert r.json() == {"tool": "coder_agent", "isError": False, "result": "def f(): pass"}
-    # The arguments reach the client untouched.
+    # The arguments reach the client untouched; telemetry records result only,
+    # never the prompt or arguments.
     assert sent == {"name": "coder_agent", "args": {"task": "write a sort"}}
+    assert len(recorded) == 1 and recorded[0][0] == "coder_agent"
+    assert recorded[0][1] >= 0 and recorded[0][2] == "ok"
+
+
+def test_an_mcp_is_error_result_is_measured_as_failure(mcp_user, monkeypatch):
+    async def _fake(name, arguments):
+        return {"tool": name, "isError": True, "result": "safe error"}
+
+    recorded = []
+    monkeypatch.setattr(api, "call_mcp_tool", _fake)
+    monkeypatch.setattr(
+        api, "record_mcp_tool_call",
+        lambda tool, seconds, outcome: recorded.append((tool, outcome)),
+    )
+
+    response = _call(mcp_user, "coder_agent")
+    assert response.status_code == 200
+    assert response.json()["isError"] is True
+    assert recorded == [("coder_agent", "mcp_error")]
 
 
 def test_a_known_tool_records_agent_usage(mcp_user, monkeypatch):
@@ -124,11 +149,17 @@ def test_a_generic_failure_becomes_a_502(mcp_user, monkeypatch):
     async def _boom(name, arguments):
         raise RuntimeError("mcp exploded")
 
+    recorded = []
     monkeypatch.setattr(api, "call_mcp_tool", _boom)
+    monkeypatch.setattr(
+        api, "record_mcp_tool_call",
+        lambda tool, seconds, outcome: recorded.append((tool, outcome)),
+    )
 
     r = _call(mcp_user)
     assert r.status_code == 502, r.text
     assert r.json()["detail"] == "MCP tool call failed"
+    assert recorded == [("coder_agent", "error")]
     # The internal message must not leak.
     assert "mcp exploded" not in r.text
 
@@ -142,12 +173,18 @@ def test_a_timeout_becomes_a_504(mcp_user, monkeypatch):
     async def _slow(name, arguments):
         await asyncio.sleep(30)
 
+    recorded = []
     monkeypatch.setattr(api, "call_mcp_tool", _slow)
     monkeypatch.setattr(api, "MCP_TIMEOUT", 0.05, raising=False)
+    monkeypatch.setattr(
+        api, "record_mcp_tool_call",
+        lambda tool, seconds, outcome: recorded.append((tool, outcome)),
+    )
 
     r = _call(mcp_user)
     assert r.status_code == 504, r.text
     assert r.json()["detail"] == "MCP tool call timed out"
+    assert recorded == [("coder_agent", "timeout")]
 
 
 def test_an_http_exception_is_not_rewritten(mcp_user, monkeypatch):
@@ -182,6 +219,11 @@ def test_the_breaker_opens_after_the_threshold_and_refuses_fast(mcp_user, monkey
         raise RuntimeError("down")
 
     monkeypatch.setattr(api, "call_mcp_tool", _boom)
+    recorded = []
+    monkeypatch.setattr(
+        api, "record_mcp_tool_call",
+        lambda tool, seconds, outcome: recorded.append((tool, outcome)),
+    )
 
     for i in range(api.MCP_FAILURE_THRESHOLD):
         r = _call(mcp_user)
@@ -194,6 +236,7 @@ def test_the_breaker_opens_after_the_threshold_and_refuses_fast(mcp_user, monkey
     assert calls["n"] == api.MCP_FAILURE_THRESHOLD, (
         "an open breaker must fail fast without calling the client again"
     )
+    assert recorded[-1] == ("coder_agent", "unavailable")
 
 
 def test_a_success_resets_the_failure_count(mcp_user, monkeypatch):
@@ -252,9 +295,15 @@ def test_the_flag_refuses_an_authenticated_caller_with_404(mcp_user, monkeypatch
     """The 404 is what a *logged-in* user sees when the flag is off."""
     monkeypatch.setattr(api.feature_flags, "is_enabled",
                         lambda name: False if name == "enable_mcp_agents" else True)
+    recorded = []
+    monkeypatch.setattr(
+        api, "record_mcp_tool_call",
+        lambda tool, seconds, outcome: recorded.append((tool, outcome)),
+    )
     r = _call(mcp_user)
     assert r.status_code == 404, r.text
     assert "feature flag" in r.json()["detail"].lower()
+    assert recorded == [("coder_agent", "disabled")]
 
 
 def test_mcp_status_maps_a_dead_server_to_503(mcp_user, monkeypatch):

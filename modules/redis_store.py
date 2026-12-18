@@ -50,16 +50,38 @@ def _get_client():
     return _redis
 
 
+def _record_cache_access(outcome: str) -> None:
+    """Best-effort low-cardinality cache telemetry; never fails the read."""
+    try:
+        from modules.prometheus_metrics import record_redis_cache_access
+
+        record_redis_cache_access(outcome)
+    except Exception as e:  # telemetry must not change cache fallback behavior
+        logger.debug("redis cache metric dropped: %s", e)
+
+
 async def get_json(key: str) -> Optional[Any]:
     """Read a cached JSON value; None on miss or when Redis is unreachable."""
     try:
         raw = await _get_client().get(key)
-        if raw is None:
-            return None
-        return json.loads(raw)
     except Exception as e:
-        logger.debug("redis get miss (%s): %s", key, e)
+        _record_cache_access("error")
+        logger.debug("redis get failed (%s): %s", key, e)
         return None
+
+    if raw is None:
+        _record_cache_access("miss")
+        return None
+
+    try:
+        value = json.loads(raw)
+    except Exception as e:
+        _record_cache_access("error")
+        logger.debug("redis cached JSON is invalid (%s): %s", key, e)
+        return None
+
+    _record_cache_access("hit")
+    return value
 
 
 async def set_json(key: str, value: Any, ttl: int = LIST_TTL) -> bool:

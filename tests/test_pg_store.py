@@ -159,6 +159,37 @@ def test_redis_miss_returns_none(monkeypatch):
     assert _run(redis_store.get_json("missing")) is None
 
 
+def test_redis_json_cache_records_hit_miss_and_errors(monkeypatch):
+    from prometheus_client import REGISTRY
+
+    fake = _FakeRedis()
+    monkeypatch.setattr(redis_store, "_get_client", lambda: fake)
+    before = {
+        outcome: REGISTRY.get_sample_value(
+            "llama_agent_redis_cache_accesses_total", {"outcome": outcome}
+        ) or 0.0
+        for outcome in ("hit", "miss", "error")
+    }
+
+    async def go():
+        assert await redis_store.get_json("missing") is None
+        await redis_store.set_json("present", {"ok": True})
+        assert await redis_store.get_json("present") == {"ok": True}
+        fake.fail = True
+        assert await redis_store.get_json("unavailable") is None
+
+    _run(go())
+    assert REGISTRY.get_sample_value(
+        "llama_agent_redis_cache_accesses_total", {"outcome": "miss"}
+    ) == before["miss"] + 1
+    assert REGISTRY.get_sample_value(
+        "llama_agent_redis_cache_accesses_total", {"outcome": "hit"}
+    ) == before["hit"] + 1
+    assert REGISTRY.get_sample_value(
+        "llama_agent_redis_cache_accesses_total", {"outcome": "error"}
+    ) == before["error"] + 1
+
+
 def test_redis_down_degrades_gracefully(monkeypatch):
     fake = _FakeRedis(fail=True)
     monkeypatch.setattr(redis_store, "_get_client", lambda: fake)

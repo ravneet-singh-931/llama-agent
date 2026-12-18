@@ -108,20 +108,16 @@ def test_dashboard_uses_a_datasource_variable():
 def test_error_panel_says_zero_rather_than_nothing():
     """A healthy service must not render as 'No data' on the error panel.
 
-    Discovered on the live dashboard: HTTP 5xx read "No data" while everything
-    was fine, because a counter with no 5xx samples produces no series and
-    `sum(rate(...))` therefore returns an empty result. "No data" and "no
-    errors" are the same picture on screen and opposite meanings.
-
-    `or vector(0)` is the standard PromQL idiom for this. The trade-off - a flat
-    zero also looks like a dead scrape - is stated in the panel description
-    rather than hidden, and is checked here too.
+    A counter with no 5xx samples produces no series and `sum(rate(...))`
+    therefore returns an empty result. Keep the explicit zero fallback, and
+    explain that the separate API scrape-health panel is needed to tell zero
+    failures from a failed scrape.
     """
-    panel = next(p for p in _dashboard()["panels"] if p["title"] == "HTTP 5xx / sec")
+    panel = next(p for p in _dashboard()["panels"] if p["title"] == "5xx Rate")
     expr = panel["targets"][0]["expr"]
     assert "or vector(0)" in expr, expr
     assert "scrape" in panel["description"].lower(), (
-        "the description must warn that a dead scrape also reads zero"
+        "the description must warn that a dead scrape can also read zero"
     )
 
 
@@ -134,7 +130,7 @@ def test_liveness_panels_are_not_forced_to_zero():
     """
     panel = next(
         p for p in _dashboard()["panels"]
-        if p["title"] == "Application requests / sec"
+        if p["title"] == "API requests / sec"
     )
     assert "or vector(0)" not in panel["targets"][0]["expr"]
 
@@ -142,21 +138,13 @@ def test_liveness_panels_are_not_forced_to_zero():
 # Panels whose truthful answer before any traffic is 0, not a blank chart.
 # A blank panel on a dashboard reads as "the dashboard is broken".
 MUST_READ_ZERO = (
-    "HTTP 5xx / sec",
-    "LLM spend (USD, cumulative)",
-    "LLM tokens (selected range)",
-    "Grounding & citation quality",
+    "5xx Rate",
+    "RAG grounding & citation events",
 )
 
 
 def test_quiet_panels_read_zero_instead_of_blank():
-    """Every panel whose healthy state is 'nothing has happened yet' says 0.
-
-    Found on the live dashboard twice: HTTP 5xx read "No data" while the service
-    was fine, and the LLM panels read "No data" before the first model call.
-    Both are the counter behaving correctly and the panel reading badly -
-    silence and zero look identical on screen and mean opposite things.
-    """
+    """Panels whose healthy quiet state is zero use an explicit zero fallback."""
     panels = {p["title"]: p for p in _dashboard()["panels"]}
     missing = [
         title for title in MUST_READ_ZERO
@@ -166,14 +154,16 @@ def test_quiet_panels_read_zero_instead_of_blank():
 
 
 def test_liveness_panels_still_go_blank():
-    """The counterpart: a panel that must be able to show silence keeps that ability.
-
-    Requests/sec and the latency panels are deliberately NOT forced to zero -
-    a flat zero there would mean "the service is idle", which is different from
-    "the service is not answering" and must stay distinguishable.
-    """
+    """Traffic/latency and cache-hit panels must not invent a healthy zero."""
     panels = {p["title"]: p for p in _dashboard()["panels"]}
-    for title in ("Application requests / sec", "Chat latency percentiles", "Chat p90"):
+    for title in (
+        "API scrape health",
+        "API requests / sec",
+        "Redis cache hit rate",
+        "Chat latency percentiles",
+        "Chat p90",
+        "TTFT p90",
+    ):
         for t in panels[title]["targets"]:
             assert "or vector(0)" not in t["expr"], f"{title} must not fake a zero"
 
@@ -198,8 +188,18 @@ def _thresholds(title: str) -> list[dict]:
     return _panel(title)["fieldConfig"]["defaults"]["thresholds"]["steps"]
 
 
+def test_api_scrape_health_is_distinct_from_request_volume():
+    health = _panel("API scrape health")
+    assert health["targets"][0]["expr"] == (
+        'max(up{scrape_job="llama-agent-api"}) or max(up{job="llama-agent-api"})'
+    )
+    assert "does not verify PostgreSQL" in health["description"]
+    assert health["fieldConfig"]["defaults"]["noValue"] == "NO SCRAPE DATA"
+    assert health["fieldConfig"]["defaults"]["mappings"][0]["options"]["1"]["text"] == "UP"
+
+
 def test_request_headline_excludes_health_checks_and_uses_neutral_color():
-    panel = _panel("Application requests / sec")
+    panel = _panel("API requests / sec")
     expr = panel["targets"][0]["expr"]
     defaults = panel["fieldConfig"]["defaults"]
     assert 'endpoint!="/health"' in expr
@@ -211,7 +211,7 @@ def test_request_headline_excludes_health_checks_and_uses_neutral_color():
 
 def test_stat_card_thresholds_match_health_and_latency_semantics():
     # A quiet service has zero 5xx, which is healthy. Escalate only as errors rise.
-    error_steps = _thresholds("HTTP 5xx / sec")
+    error_steps = _thresholds("5xx Rate")
     assert [step["color"] for step in error_steps] == ["green", "yellow", "red"]
     assert [step["value"] for step in error_steps] == [None, 0.001, 0.01]
 
@@ -220,10 +220,12 @@ def test_stat_card_thresholds_match_health_and_latency_semantics():
     chat_steps = _thresholds("Chat p90")
     assert [step["color"] for step in chat_steps] == ["green", "yellow", "red"]
     assert [step["value"] for step in chat_steps] == [None, 10, 90]
+    assert _panel("Chat p90")["options"]["colorMode"] == "value"
 
-    first_token_steps = _thresholds("Time to first token")
+    first_token_steps = _thresholds("TTFT p90")
     assert [step["color"] for step in first_token_steps] == ["green", "yellow", "red"]
     assert [step["value"] for step in first_token_steps] == [None, 2, 5]
+    assert _panel("TTFT p90")["options"]["colorMode"] == "value"
 
 
 def test_low_volume_rate_tables_show_fractional_requests():
@@ -232,18 +234,27 @@ def test_low_volume_rate_tables_show_fractional_requests():
         assert panels[title]["fieldConfig"]["defaults"]["decimals"] == 3
 
 
-def test_llm_tokens_show_counts_over_the_selected_range():
+def test_llm_tokens_show_labeled_counts_without_an_empty_value_row():
     panel = _panel("LLM tokens (selected range)")
     expr = panel["targets"][0]["expr"]
-    assert "increase(llama_agent_llm_tokens_total[$__range])" in expr
+    assert "increase(llama_agent_llm_tokens_total{model!=\"\"}[$__range])" in expr
     assert "rate(llama_agent_llm_tokens_total" not in expr
-    assert "or vector(0)" in expr
+    assert "or vector(0)" not in expr
+    assert panel["targets"][0]["legendFormat"] == "{{kind}}"
     assert panel["fieldConfig"]["defaults"]["unit"] == "short"
     assert panel["fieldConfig"]["defaults"]["decimals"] == 0
 
 
+def test_llm_spend_shows_model_series_without_an_empty_value_row():
+    panel = _panel("LLM spend (USD, cumulative)")
+    expr = panel["targets"][0]["expr"]
+    assert 'sum by (model)' in expr and 'model!=""' in expr
+    assert "or vector(0)" not in expr
+    assert panel["targets"][0]["legendFormat"] == "{{model}}"
+
+
 def test_grounding_panel_shows_event_counts_not_rounded_rates():
-    panel = _panel("Grounding & citation quality")
+    panel = _panel("RAG grounding & citation events")
     expressions = [target["expr"] for target in panel["targets"]]
     assert any(
         "increase(llama_agent_grounding_claims_total[$__range])" in expr
@@ -256,3 +267,61 @@ def test_grounding_panel_shows_event_counts_not_rounded_rates():
     assert all("or vector(0)" in expr for expr in expressions)
     assert panel["fieldConfig"]["defaults"]["unit"] == "short"
     assert panel["fieldConfig"]["defaults"]["decimals"] == 0
+
+
+def test_redis_hit_rate_is_based_on_successful_read_results_only():
+    panel = _panel("Redis cache hit rate")
+    expr = panel["targets"][0]["expr"]
+    assert 'outcome="hit"' in expr
+    assert 'outcome=~"hit|miss"' in expr
+    assert "outcome=\"error\"" not in expr
+    assert "or vector(0)" not in expr
+    assert panel["fieldConfig"]["defaults"]["unit"] == "percentunit"
+    assert panel["fieldConfig"]["defaults"]["noValue"] == "No Redis reads"
+    assert "not the in-process RAG semantic-cache" in panel["description"]
+
+
+def test_specialist_and_chat_route_panels_match_the_instrumented_labels():
+    invocations = _panel("Specialist agent invocation rate")
+    outcomes = _panel("Specialist agent outcomes")
+    latency = _panel("Specialist agent p90 latency")
+    chat_routes = _panel("Chat invocation rate by route")
+    chat_latency = _panel("Direct, specialist & @team chat p90")
+
+    assert "llama_agent_agent_run_seconds_count" in invocations["targets"][0]["expr"]
+    assert "sum by (agent)" in invocations["targets"][0]["expr"]
+    assert outcomes["targets"][0]["expr"] == (
+        "sum by (outcome) (rate(llama_agent_agent_run_seconds_count[5m]))"
+    )
+    assert outcomes["targets"][0]["legendFormat"] == "{{outcome}}"
+    assert all(
+        label in outcomes["description"]
+        for label in ("ok", "failed", "cached", "error", "cancelled")
+    )
+    assert "sum by (le, agent)" in latency["targets"][0]["expr"]
+    for panel in (chat_routes, chat_latency):
+        expr = panel["targets"][0]["expr"]
+        assert 'route=~"general|agent|team"' in expr
+        assert "direct/default" in panel["description"]
+        assert "@team" in panel["description"]
+
+
+def test_mcp_panels_use_bounded_endpoint_metrics_and_name_their_semantics():
+    rate = _panel("MCP tool calls by outcome")
+    latency = _panel("MCP tool p90 latency by tool")
+    assert "llama_agent_mcp_tool_calls_total" in rate["targets"][0]["expr"]
+    assert "sum by (outcome)" in rate["targets"][0]["expr"]
+    assert "timeout" in rate["description"]
+    assert "mcp_error" in rate["description"]
+    assert "llama_agent_mcp_tool_call_seconds_bucket" in latency["targets"][0]["expr"]
+    assert "outcome!=\"disabled\"" in latency["targets"][0]["expr"]
+
+
+def test_dashboard_defaults_to_a_recent_capture_window():
+    assert _dashboard()["time"] == {"from": "now-6h", "to": "now"}
+
+
+def test_dashboard_panels_have_explicit_unique_grafana_ids():
+    ids = [panel.get("id") for panel in _dashboard()["panels"]]
+    assert all(isinstance(panel_id, int) and panel_id > 0 for panel_id in ids)
+    assert len(ids) == len(set(ids)), "Grafana panel IDs must be unique on import"
