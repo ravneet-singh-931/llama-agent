@@ -16,6 +16,7 @@ halves of the promise:
 2. it does not claim the broken thing worked.
 """
 
+import asyncio
 import os
 import sys
 
@@ -73,8 +74,56 @@ def test_the_app_starts_even_when_the_database_is_unreachable(monkeypatch, tmp_p
 
     with TestClient(api.app) as client:
         r = client.get("/health")
-        assert r.status_code in (200, 503), r.status_code
+        assert r.status_code == 200, r.status_code
+        body = r.json()
+        assert body["status"] == "degraded"
+        assert body["modules"]["database"] == "unavailable"
         assert client.get("/").status_code < 500
+
+
+def test_a_database_that_passes_the_health_check_is_reported_active(
+    monkeypatch, tmp_path
+):
+    """Keep the successful path honest as well as the degraded one."""
+    api, TestClient = _boot(monkeypatch, tmp_path)
+
+    class _ReadyDatabase:
+        async def init_db(self):
+            return "migrated"
+
+    monkeypatch.setattr(api, "get_db_manager", lambda: _ReadyDatabase())
+    monkeypatch.setattr(api, "_run_db_health_check", lambda: {"status": "healthy"})
+
+    with TestClient(api.app) as client:
+        body = client.get("/health").json()
+        assert body["status"] == "healthy"
+        assert body["modules"]["database"] == "active"
+
+
+def test_a_stalled_database_init_cannot_hold_the_health_check_open(
+    monkeypatch, tmp_path, capsys
+):
+    """A network hang during migrations must not consume Render's deploy window."""
+    api, TestClient = _boot(monkeypatch, tmp_path)
+    monkeypatch.setattr(api, "DB_INIT_TIMEOUT_SECONDS", 0.02)
+
+    async def _hang_forever(self):
+        await asyncio.Event().wait()
+
+    from modules.database import DatabaseManager
+    monkeypatch.setattr(DatabaseManager, "init_db", _hang_forever)
+
+    with TestClient(api.app) as client:
+        response = client.get("/health")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["status"] == "degraded"
+        assert body["modules"]["database"] == "unavailable"
+        assert client.get("/").status_code < 500
+
+    output = capsys.readouterr().out
+    assert "initialization timed out" in output
+    assert "✅ Database initialized" not in output
 
 
 def test_the_app_starts_when_the_database_manager_cannot_be_built(monkeypatch, tmp_path):
