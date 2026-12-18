@@ -264,3 +264,64 @@ def test_app_queries_and_alerts_aggregate_across_pods():
     assert len(exprs) > 20
     for e in exprs:
         assert any(a in e for a in ("sum(", "sum by", "sum without", "min(", "max(")), e
+
+
+def test_redis_cache_metric_outcomes_are_bounded_and_recorded():
+    from modules.prometheus_metrics import (
+        REDIS_CACHE_ACCESSES,
+        record_redis_cache_access,
+    )
+
+    before = {
+        outcome: REGISTRY.get_sample_value(
+            "llama_agent_redis_cache_accesses_total", {"outcome": outcome}
+        ) or 0.0
+        for outcome in ("hit", "miss", "error")
+    }
+    record_redis_cache_access("hit")
+    record_redis_cache_access("miss")
+    record_redis_cache_access("connection-error")
+
+    for outcome in ("hit", "miss", "error"):
+        assert REGISTRY.get_sample_value(
+            "llama_agent_redis_cache_accesses_total", {"outcome": outcome}
+        ) == before[outcome] + 1
+    assert REDIS_CACHE_ACCESSES._labelnames == ("outcome",)
+
+
+def test_mcp_metrics_bucket_unknown_tools_and_invalid_outcomes():
+    from modules.prometheus_metrics import record_mcp_tool_call
+
+    before_count = REGISTRY.get_sample_value(
+        "llama_agent_mcp_tool_calls_total",
+        {"tool": "other", "outcome": "error"},
+    ) or 0.0
+    before_duration_count = REGISTRY.get_sample_value(
+        "llama_agent_mcp_tool_call_seconds_count",
+        {"tool": "other", "outcome": "error"},
+    ) or 0.0
+
+    record_mcp_tool_call("attacker-controlled-tool-name", 0.25, "unexpected")
+
+    assert REGISTRY.get_sample_value(
+        "llama_agent_mcp_tool_calls_total",
+        {"tool": "other", "outcome": "error"},
+    ) == before_count + 1
+    assert REGISTRY.get_sample_value(
+        "llama_agent_mcp_tool_call_seconds_count",
+        {"tool": "other", "outcome": "error"},
+    ) == before_duration_count + 1
+
+
+def test_mcp_tool_metrics_keep_each_route_outcome_separate():
+    from modules.prometheus_metrics import record_mcp_tool_call
+
+    before = REGISTRY.get_sample_value(
+        "llama_agent_mcp_tool_calls_total",
+        {"tool": "coder_agent", "outcome": "timeout"},
+    ) or 0.0
+    record_mcp_tool_call("coder_agent", 1.5, "timeout")
+    assert REGISTRY.get_sample_value(
+        "llama_agent_mcp_tool_calls_total",
+        {"tool": "coder_agent", "outcome": "timeout"},
+    ) == before + 1

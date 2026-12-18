@@ -232,8 +232,11 @@ upload if you use the managed scrape.
 > **If it returns 0 series:** the API is asleep. Metrics are only exported while the
 > process is running, so a slept instance has nothing to scrape.
 
-**Import the dashboards:** `config/grafana/dashboards/` holds the JSON. Grafana →
-Dashboards → Import → upload. They use the same metric names, so they work unchanged.
+**Import the hosted dashboard:** use `deploy/paas/grafana-dashboard.json` below.
+`config/grafana/dashboards/` contains the separate local-Compose dashboard files.
+In Grafana Cloud, open **Dashboards → Import**, upload the PaaS JSON, select your
+Prometheus data source, and import. The JSON is a repository artifact; Grafana
+Cloud does not update it automatically when this repo changes.
 
 **Loki (service 9):** Grafana Cloud gives 50 GB. Ship logs with the Render log
 drain, or skip it - the platform's own log viewer covers the same ground. `promtail`
@@ -243,7 +246,7 @@ is not deployed; there is no host to run it on.
 
 ### The dashboard
 
-Importing a dashboard by hand is 12 panels of clicking that nobody should do
+Importing a dashboard by hand is 21 panels of clicking that nobody should do
 twice. The repository ships one instead:
 
 ```
@@ -256,30 +259,56 @@ keeps imported dashboards separate from this repository, so later JSON fixes do 
 arrive automatically. Re-import the same UID (`llama-agent-api`) and choose
 **Overwrite** when Grafana asks to replace the existing dashboard.
 
-What it shows, and why each panel is there:
+What it shows, and what each number actually proves:
 
-| Panel | The question it answers |
+| Panel | Meaning / limits |
 |---|---|
-| App requests/sec (excluding `/health`), 5xx/sec | Product API traffic and failures |
-| Chat p90, time to first token | How long a user waits - the histogram buckets carry the product SLOs (10s quick, 90s agent) |
-| Request rate by endpoint | Which routes matter |
-| Response codes | 4xx vs 5xx after a release |
-| Chat latency p50/p90/p99 | The distribution, not an average |
-| Agent run time by outcome | ok / failed / cached / error, per agent |
-| LLM spend (USD) | Cumulative cost per model at Groq list prices |
-| LLM tokens in/out over the selected range | Whether context is growing |
-| Container memory | 512 MB limit - the OOM warning |
-| Grounding & citations | RAG/citation events in range; application quality, not infrastructure |
+| API scrape health | Prometheus `up` for the `/metrics` scrape only. Grafana Cloud managed scraping is matched by `scrape_job="llama-agent-api"`; self-managed Prometheus falls back to `job="llama-agent-api"`. It does **not** prove the database, Redis, or MCP are healthy. |
+| API request rate, 5xx rate, response codes | Requests excluding `/health` for the headline rate; status panels include all instrumented routes. |
+| Chat p90, TTFT p90, chat p50/p90/p99 | End-to-end `/chat/stream` timings; percentiles need enough samples and are not an SLO guarantee from a small smoke test. |
+| Specialist agent invocation rate / p90 latency | Only the instrumented specialist labels: research, coder, writer, analyzer, planner. |
+| Specialist agent outcomes | Outcome rates across specialist runs (`ok`, `failed`, `cached`, `error`, `cancelled`); this is a result-event rate, not a success percentage. |
+| Chat invocation rate / p90 by route | `general` is direct/default chat, `agent` is a specialist route, and `team` is `@team`; these are chat routes, not agent labels. |
+| MCP tool calls by outcome / p90 by tool | `/mcp/tools` result, including MCP `isError`, timeout, unavailable, and unexpected errors; names are bounded and prompts are never labels. |
+| Redis cache hit rate / read outcomes | Reads through `modules.redis_store.get_json` only. Read errors are separate; this is not the in-process RAG semantic cache. |
+| LLM spend and token counts | Estimated cumulative spend by model and token counts over the selected range. No unlabelled synthetic `Value` series is added. |
+| Process memory | API process resident memory; PaaS does not expose the host's CPU/memory metrics. |
+| RAG grounding & citation events | Event counts only. Zero means no checks/failures were recorded; it is **not** a quality score or proof that retrieval is correct. Chroma/RAG verification is deferred. |
 
-The last two are the ones that make this an LLMOps dashboard rather than a
-generic API dashboard: one is a property of the process that no trace can
-answer, the other is whether the model's answers were actually supported by the
-evidence it was given.
+The JSON defaults to the **last 6 hours**. For a live smoke-test screenshot,
+select **Last 1 hour** (or Last 6 hours if you need more context). A zero/no-value
+panel can be the honest result when that feature has not run; don't create fake
+traffic or label small smoke-test numbers as production throughput.
 
-> The dashboard's queries are checked against `modules/prometheus_metrics.py` by
-> `tests/test_grafana_dashboard.py`. A typo'd metric name renders as an empty
-> panel with no error anywhere - it looks like "no traffic yet" rather than
-> "this query can never work".
+**Live smoke-test / screenshot checklist:**
+
+1. Import or overwrite UID `llama-agent-api` from this JSON. Confirm the API
+   scrape-health tile reads `UP`; if request-rate panels are empty while it is
+   `UP`, that means there has been no recent app traffic, not that the scrape
+   itself is broken. Managed Grafana Cloud assigns a generated `job` label, so
+   the dashboard matches its configured `scrape_job`; self-managed Prometheus
+   uses the `job` fallback from `deploy/paas/prometheus.cloud.yml`.
+2. Send a few non-sensitive synthetic questions through the deployed UI: one
+   direct/default question, one specialist-agent question, and one `@team`
+   request. If MCP is enabled, make one authenticated MCP tool call too. These
+   are real model calls and may incur provider usage/cost.
+3. If Upstash is configured, exercise a read path twice in the same conversation
+   so Redis can emit a miss/hit; the Redis panels will show `error` if the cache
+   is unreachable. Wait at least two scrape intervals (30 seconds each in the
+   supplied Prometheus config) before judging rate/percentile charts.
+4. Do **not** induce timeouts or errors on production just to draw lines. The
+   MCP error/timeout outcomes are instrumented and unit-tested; on a healthy
+   smoke test those series should stay absent/zero. Keep the RAG panel out of
+   this evidence run until Chroma/RAG is being verified.
+5. For a README capture, close the Ask Assistant banner, set the 1h/6h range,
+   enter Grafana kiosk mode (`?kiosk`) and browser full-screen (F11). Capture a
+   direct screenshot rather than a photo of the monitor; crop/hide the tenant
+   URL and browser tabs, and ensure no prompts, personal data, or credentials
+   are visible.
+
+> The dashboard's `llama_agent_*` queries are checked against
+> `modules/prometheus_metrics.py` by `tests/test_grafana_dashboard.py`. A typo'd
+> metric name silently renders an empty panel, so this is tested in CI.
 
 ## Step 8 - Phoenix (traces)
 
