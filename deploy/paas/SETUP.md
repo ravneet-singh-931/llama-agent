@@ -246,18 +246,25 @@ is not deployed; there is no host to run it on.
 
 ### The dashboard
 
-Importing a dashboard by hand is 21 panels of clicking that nobody should do
-twice. The repository ships one instead:
+There is no need to build the dashboard panel by panel: the repository ships
+the complete 32-entry Grafana JSON, including the Document RAG section:
 
 ```
 deploy/paas/grafana-dashboard.json
 ```
 
-In Grafana: **Dashboards -> New -> Import -> Upload JSON file** -> pick that file
--> choose `grafanacloud-<yourstack>-prom` as the data source -> **Import**. Grafana
-keeps imported dashboards separate from this repository, so later JSON fixes do not
-arrive automatically. Re-import the same UID (`llama-agent-api`) and choose
-**Overwrite** when Grafana asks to replace the existing dashboard.
+The complete import-ready copy is also available at
+`deploy/paas/grafana-dashboard-showcase.json` for copy/paste or sharing. A test
+keeps both files identical; the first path remains the canonical source.
+
+In Grafana: **Dashboards -> New -> Import -> Upload JSON file** -> pick either
+file -> choose `grafanacloud-<yourstack>-prom` as the data source -> **Import**.
+Grafana keeps imported dashboards separate from this repository, so later JSON
+fixes do not arrive automatically. Re-import the same UID (`llama-agent-api`)
+and choose **Overwrite** when Grafana asks to replace the existing dashboard.
+The RAG runtime/retrieval/cache/citation panels also require an API deployment
+that includes the corresponding metric instrumentation; their live series begin
+only after that version is running and the relevant RAG operation occurs.
 
 What it shows, and what each number actually proves:
 
@@ -266,19 +273,30 @@ What it shows, and what each number actually proves:
 | API scrape health | Prometheus `up` for the `/metrics` scrape only. Grafana Cloud managed scraping is matched by `scrape_job="llama-agent-api"`; self-managed Prometheus falls back to `job="llama-agent-api"`. It does **not** prove the database, Redis, or MCP are healthy. |
 | API request rate, 5xx rate, response codes | Requests excluding `/health` for the headline rate; status panels include all instrumented routes. |
 | Chat p90, TTFT p90, chat p50/p90/p99 | End-to-end `/chat/stream` timings; percentiles need enough samples and are not an SLO guarantee from a small smoke test. |
-| Specialist agent invocation rate / p90 latency | Only the instrumented specialist labels: research, coder, writer, analyzer, planner. |
-| Specialist agent outcomes | Outcome rates across specialist runs (`ok`, `failed`, `cached`, `error`, `cancelled`); this is a result-event rate, not a success percentage. |
-| Chat invocation rate / p90 by route | `general` is direct/default chat, `agent` is a specialist route, and `team` is `@team`; these are chat routes, not agent labels. |
-| MCP tool calls by outcome / p90 by tool | `/mcp/tools` result, including MCP `isError`, timeout, unavailable, and unexpected errors; names are bounded and prompts are never labels. |
-| Redis cache hit rate / read outcomes | Reads through `modules.redis_store.get_json` only. Read errors are separate; this is not the in-process RAG semantic cache. |
+| Specialist agent invocations / p90 latency | Invocation panel shows completed calls per rolling 5-minute window for research, coder, writer, analyzer, and planner; latency is a rolling p90. The count is easier to read at demo-scale traffic than req/s. |
+| Specialist agent outcomes | Completed call counts per rolling 5-minute window (`ok`, `failed`, `cached`, `error`, `cancelled`); this is an event count, not a success percentage. `increase()` can return fractional estimates between scrapes. |
+| Chat invocations / p90 by route | Invocation panel shows calls per rolling 5-minute window. `general` is direct/default chat, `agent` is a specialist route, and `team` is `@team`; these are chat routes, not agent labels. |
+| MCP tool calls by outcome / p90 by tool | `/mcp/tools` call counts per rolling 5-minute window and end-to-end p90 by tool, including MCP `isError`, timeout, unavailable, and unexpected errors; names are bounded and prompts are never labels. |
+| Redis cache hit rate / read outcomes | Reads through `modules.redis_store.get_json` only. Read errors are separate; this is distinct from document-answer caching in the RAG layer. |
 | LLM spend and token counts | Estimated cumulative spend by model and token counts over the selected range. No unlabelled synthetic `Value` series is added. |
 | Process memory | API process resident memory; PaaS does not expose the host's CPU/memory metrics. |
-| RAG grounding & citation events | Event counts only. Zero means no checks/failures were recorded; it is **not** a quality score or proof that retrieval is correct. Chroma/RAG verification is deferred. |
+| Agent grounding & citation failures | The grounding count is from the generic multi-agent numeric/tool-grounding path, not document RAG. Citation failures are failure-only. Keep this panel outside RAG-quality claims. |
+| RAG runtime profile | Startup-selected mode, Chroma/local store, reranker backend, CRAG, hybrid search, semantic cache, contextual summaries, and decomposition. This is configuration, not a live dependency health check. |
+| Document Q&A responses | POST `/documents/ask` HTTP responses by status. A 200 proves the route returned, not that retrieval or the answer was correct. |
+| RAG retrieval outcomes / latency / chunks | Instrumented document-context passes: hit/empty/error, retrieval latency, and chunks placed in the answer context. A hit does not prove relevance; percentile panels need enough traffic. |
+| RAG answer-cache lookups | Hit/miss/error counts for the per-process exact-answer memory cache and the RAG layer cache; unexpected layer labels are bounded as `other`. That second cache is semantic in OptimizedRAG and exact-query in SimpleRAG. Both are distinct from the Redis JSON-cache panels; a cache hit bypasses fresh retrieval and does not create new CRAG or citation-check events. |
+| CRAG verdicts | Selected-range counts of actual verifier decisions (`supported`, `unsupported`, `unsure`). Short or cached answers may not run the verifier; these counts are not an answer pass rate and `increase()` estimates can be fractional between scrapes. |
+| Citation checks / source-match share | Valid/invalid/unsourced checks and the share whose file/chunk existed in retrieved excerpts. This checks citation membership, not semantic entailment; no checks is shown as no value. |
 
 The JSON defaults to the **last 6 hours**. For a live smoke-test screenshot,
-select **Last 1 hour** (or Last 6 hours if you need more context). A zero/no-value
-panel can be the honest result when that feature has not run; don't create fake
-traffic or label small smoke-test numbers as production throughput.
+select **Last 1 hour** (or Last 6 hours if you need more context). The Chat p90
+and TTFT stat cards use a rolling 10-minute sample window, so send a fresh
+streamed chat shortly before capture. A zero/no-value panel can be the honest
+result when that feature has not run; don't create fake traffic or label a small
+smoke-test sample as production throughput. For a credible performance claim,
+record the environment, model, time range, request count, and workload; collect
+enough real requests per route (for example, 20+) and call the result a
+controlled test, not a production SLO.
 
 **Live smoke-test / screenshot checklist:**
 
@@ -296,10 +314,12 @@ traffic or label small smoke-test numbers as production throughput.
    so Redis can emit a miss/hit; the Redis panels will show `error` if the cache
    is unreachable. Wait at least two scrape intervals (30 seconds each in the
    supplied Prometheus config) before judging rate/percentile charts.
-4. Do **not** induce timeouts or errors on production just to draw lines. The
-   MCP error/timeout outcomes are instrumented and unit-tested; on a healthy
-   smoke test those series should stay absent/zero. Keep the RAG panel out of
-   this evidence run until Chroma/RAG is being verified.
+4. For RAG, ask one fresh question through **Documents → Ask** (not the generic
+   agent chat) after confirming the optimized startup log. The document-Q&A,
+   retrieval, citation, and CRAG panels describe different stages: a 200 is only
+   request activity, `hit` means excerpts were returned, and CRAG counts only
+   answers the verifier actually checked. Do not induce errors just to create
+   failure-series screenshots.
 5. For a README capture, close the Ask Assistant banner, set the 1h/6h range,
    enter Grafana kiosk mode (`?kiosk`) and browser full-screen (F11). Capture a
    direct screenshot rather than a photo of the monitor; crop/hide the tenant

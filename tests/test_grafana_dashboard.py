@@ -21,6 +21,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 DASHBOARD = ROOT / "deploy" / "paas" / "grafana-dashboard.json"
+SHOWCASE_DASHBOARD = ROOT / "deploy" / "paas" / "grafana-dashboard-showcase.json"
 METRICS_SRC = ROOT / "modules" / "prometheus_metrics.py"
 
 # prometheus_client appends these; the dashboard legitimately uses the suffixed
@@ -52,6 +53,11 @@ def _declared_metrics() -> set[str]:
 
 def _dashboard() -> dict:
     return json.loads(DASHBOARD.read_text(encoding="utf-8"))
+
+
+def test_copy_paste_showcase_dashboard_matches_canonical_json():
+    """The downloadable/importable showcase copy cannot drift from canonical."""
+    assert json.loads(SHOWCASE_DASHBOARD.read_text(encoding="utf-8")) == _dashboard()
 
 
 def test_dashboard_json_is_valid_and_has_panels():
@@ -102,6 +108,8 @@ def test_dashboard_uses_a_datasource_variable():
     names = [v["name"] for v in dash["templating"]["list"]]
     assert "datasource" in names
     for panel in dash["panels"]:
+        if panel["type"] == "row":
+            continue
         assert panel["datasource"]["uid"] == "${datasource}"
 
 
@@ -139,7 +147,7 @@ def test_liveness_panels_are_not_forced_to_zero():
 # A blank panel on a dashboard reads as "the dashboard is broken".
 MUST_READ_ZERO = (
     "5xx Rate",
-    "RAG grounding & citation events",
+    "Agent grounding & citation failures",
 )
 
 
@@ -253,8 +261,8 @@ def test_llm_spend_shows_model_series_without_an_empty_value_row():
     assert panel["targets"][0]["legendFormat"] == "{{model}}"
 
 
-def test_grounding_panel_shows_event_counts_not_rounded_rates():
-    panel = _panel("RAG grounding & citation events")
+def test_generic_grounding_panel_does_not_claim_to_be_rag_quality():
+    panel = _panel("Agent grounding & citation failures")
     expressions = [target["expr"] for target in panel["targets"]]
     assert any(
         "increase(llama_agent_grounding_claims_total[$__range])" in expr
@@ -267,6 +275,11 @@ def test_grounding_panel_shows_event_counts_not_rounded_rates():
     assert all("or vector(0)" in expr for expr in expressions)
     assert panel["fieldConfig"]["defaults"]["unit"] == "short"
     assert panel["fieldConfig"]["defaults"]["decimals"] == 0
+    desc = panel["description"].lower()
+    assert "not specific to /documents/ask" in desc
+    assert "not a rag quality score" in desc
+    assert "citation success rate" in desc
+    assert "failure-only" in desc
 
 
 def test_redis_hit_rate_is_based_on_successful_read_results_only():
@@ -278,27 +291,31 @@ def test_redis_hit_rate_is_based_on_successful_read_results_only():
     assert "or vector(0)" not in expr
     assert panel["fieldConfig"]["defaults"]["unit"] == "percentunit"
     assert panel["fieldConfig"]["defaults"]["noValue"] == "No Redis reads"
-    assert "not the in-process RAG semantic-cache" in panel["description"]
+    assert "separate from document-answer caching in the RAG layer" in panel["description"]
 
 
 def test_specialist_and_chat_route_panels_match_the_instrumented_labels():
-    invocations = _panel("Specialist agent invocation rate")
-    outcomes = _panel("Specialist agent outcomes")
+    invocations = _panel("Specialist agent invocations (calls/5m)")
+    outcomes = _panel("Specialist agent outcomes (calls/5m)")
     latency = _panel("Specialist agent p90 latency")
-    chat_routes = _panel("Chat invocation rate by route")
+    chat_routes = _panel("Chat invocations by route (calls/5m)")
     chat_latency = _panel("Direct, specialist & @team chat p90")
 
     assert "llama_agent_agent_run_seconds_count" in invocations["targets"][0]["expr"]
     assert "sum by (agent)" in invocations["targets"][0]["expr"]
+    assert "increase(" in invocations["targets"][0]["expr"]
+    assert invocations["fieldConfig"]["defaults"]["unit"] == "short"
     assert outcomes["targets"][0]["expr"] == (
-        "sum by (outcome) (rate(llama_agent_agent_run_seconds_count[5m]))"
+        "sum by (outcome) (increase(llama_agent_agent_run_seconds_count[5m]))"
     )
     assert outcomes["targets"][0]["legendFormat"] == "{{outcome}}"
     assert all(
         label in outcomes["description"]
         for label in ("ok", "failed", "cached", "error", "cancelled")
     )
+    assert "rolling 5-minute" in outcomes["description"]
     assert "sum by (le, agent)" in latency["targets"][0]["expr"]
+    assert "increase(" in chat_routes["targets"][0]["expr"]
     for panel in (chat_routes, chat_latency):
         expr = panel["targets"][0]["expr"]
         assert 'route=~"general|agent|team"' in expr
@@ -307,14 +324,18 @@ def test_specialist_and_chat_route_panels_match_the_instrumented_labels():
 
 
 def test_mcp_panels_use_bounded_endpoint_metrics_and_name_their_semantics():
-    rate = _panel("MCP tool calls by outcome")
+    calls = _panel("MCP tool calls by outcome (calls/5m)")
     latency = _panel("MCP tool p90 latency by tool")
-    assert "llama_agent_mcp_tool_calls_total" in rate["targets"][0]["expr"]
-    assert "sum by (outcome)" in rate["targets"][0]["expr"]
-    assert "timeout" in rate["description"]
-    assert "mcp_error" in rate["description"]
+    assert "llama_agent_mcp_tool_calls_total" in calls["targets"][0]["expr"]
+    assert "sum by (outcome)" in calls["targets"][0]["expr"]
+    assert "increase(" in calls["targets"][0]["expr"]
+    assert calls["fieldConfig"]["defaults"]["unit"] == "short"
+    assert "timeout" in calls["description"]
+    assert "mcp_error" in calls["description"]
+    assert "rolling 5-minute" in calls["description"]
     assert "llama_agent_mcp_tool_call_seconds_bucket" in latency["targets"][0]["expr"]
     assert "outcome!=\"disabled\"" in latency["targets"][0]["expr"]
+    assert "rolling 10-minute" in latency["description"]
 
 
 def test_dashboard_defaults_to_a_recent_capture_window():
@@ -325,3 +346,51 @@ def test_dashboard_panels_have_explicit_unique_grafana_ids():
     ids = [panel.get("id") for panel in _dashboard()["panels"]]
     assert all(isinstance(panel_id, int) and panel_id > 0 for panel_id in ids)
     assert len(ids) == len(set(ids)), "Grafana panel IDs must be unique on import"
+
+
+def test_rag_section_covers_runtime_retrieval_cache_crag_citations_and_latency():
+    runtime = _panel("RAG runtime profile")
+    request = _panel("Document Q&A HTTP responses (selected range)")
+    retrieval = _panel("RAG retrieval outcomes (calls/5m)")
+    cache = _panel("RAG answer-cache lookups (calls/5m)")
+    retrieval_latency = _panel("RAG retrieval latency p50 / p95")
+    chunks = _panel("Chunks placed in answer context p50 / p95")
+    crag = _panel("CRAG verdicts (selected range)")
+    citation_checks = _panel("Citation checks by outcome (selected range)")
+    citation_share = _panel("Citation source-match share (selected range)")
+    answer_latency = _panel("Document Q&A p95 end-to-end latency")
+
+    assert "llama_agent_rag_runtime_info" in runtime["targets"][0]["expr"]
+    assert "{{vector_store}}" in runtime["targets"][0]["legendFormat"]
+    assert "not a live" in runtime["description"]
+    assert 'endpoint="/documents/ask"' in request["targets"][0]["expr"]
+    assert "does not prove retrieval" in request["description"]
+    assert "llama_agent_rag_retrievals_total" in retrieval["targets"][0]["expr"]
+    assert "hit" in retrieval["description"] and "empty" in retrieval["description"]
+    assert "llama_agent_rag_answer_cache_accesses_total" in cache["targets"][0]["expr"]
+    assert "sum by (cache, outcome)" in cache["targets"][0]["expr"]
+    assert "semantic for OptimizedRAG" in cache["description"]
+    assert "exact-query for SimpleRAG" in cache["description"]
+    assert "bounded as other" in cache["description"]
+    assert "does not create new CRAG or citation-check events" in cache["description"]
+    assert "llama_agent_rag_retrieval_seconds_bucket" in retrieval_latency["targets"][0]["expr"]
+    assert "llama_agent_rag_retrieved_chunks_bucket" in chunks["targets"][0]["expr"]
+    assert "increase(llama_agent_rag_crag_verdicts_total[$__range])" in crag["targets"][0]["expr"]
+    assert "selected time range" in crag["description"]
+    assert "not a pass rate" in crag["description"]
+    assert "llama_agent_rag_citation_checks_total" in citation_checks["targets"][0]["expr"]
+    assert "semantically entailed" in citation_checks["description"]
+    share_expr = citation_share["targets"][0]["expr"]
+    assert '{result="valid"}' in share_expr and "and on()" in share_expr
+    assert citation_share["fieldConfig"]["defaults"]["noValue"] == "No citation checks"
+    assert "llama_agent_response_time_seconds_bucket" in answer_latency["targets"][0]["expr"]
+    assert "not retrieval-only latency" in answer_latency["description"]
+
+
+def test_rag_section_uses_a_short_title_and_has_no_static_benchmark_panel():
+    dash = _dashboard()
+    row = next(panel for panel in dash["panels"] if panel.get("id") == 22)
+    assert row["title"] == "Document RAG"
+    assert "offline" not in row["description"].lower()
+    assert not any("offline retrieval evaluation" in panel["title"].lower()
+                   for panel in dash["panels"])

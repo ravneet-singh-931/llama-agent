@@ -369,7 +369,7 @@
       "id": 6,
       "type": "stat",
       "title": "Redis cache hit rate",
-      "description": "Successful hits divided by successful hit+miss reads in modules.redis_store over the selected range. Failed Redis/JSON reads are excluded from the denominator and shown in the Redis access outcomes panel. This is not the in-process RAG semantic-cache hit rate. No reads produces no value.",
+      "description": "Successful hits divided by successful hit+miss reads in modules.redis_store over the selected range. Failed Redis/JSON reads are excluded from the denominator and shown in the Redis access outcomes panel. This is separate from document-answer caching in the RAG layer. No reads produces no value.",
       "gridPos": {
         "h": 5,
         "w": 4,
@@ -665,8 +665,8 @@
     {
       "id": 11,
       "type": "timeseries",
-      "title": "Specialist agent invocation rate",
-      "description": "Specialist-agent run rate, excluding cancelled runs. Labels are the instrumented agents only: research, coder, writer, analyzer, and planner.",
+      "title": "Specialist agent invocations (calls/5m)",
+      "description": "Completed runs per rolling 5-minute window for the instrumented specialist agents (research, coder, writer, analyzer, planner), excluding cancelled runs. This uses increase() so sparse real traffic is easier to see than a tiny per-second rate; Prometheus may extrapolate fractional counts between scrapes.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -683,7 +683,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (agent) (rate(llama_agent_agent_run_seconds_count{outcome!=\"cancelled\"}[5m]))",
+          "expr": "sum by (agent) (increase(llama_agent_agent_run_seconds_count{outcome!=\"cancelled\"}[5m]))",
           "refId": "A",
           "editorMode": "code",
           "range": true,
@@ -692,13 +692,13 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
+          "unit": "short",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 10
           },
-          "decimals": 3
+          "decimals": 1
         },
         "overrides": []
       },
@@ -720,8 +720,8 @@
     {
       "id": 12,
       "type": "timeseries",
-      "title": "Specialist agent outcomes",
-      "description": "Run rate split by outcome across the instrumented specialist agents (research, coder, writer, analyzer, planner). Includes ok, failed, cached, error, and cancelled runs. This is a result rate, not a success percentage; use the adjacent agent panels for per-agent invocation and latency.",
+      "title": "Specialist agent outcomes (calls/5m)",
+      "description": "Completed specialist-run counts per rolling 5-minute window, split by outcome (ok, failed, cached, error, cancelled). This is an event count, not a success percentage. increase() is used so low-volume real calls do not round to 0.000 req/s; counts can be fractional because Prometheus extrapolates between scrapes.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -738,7 +738,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (outcome) (rate(llama_agent_agent_run_seconds_count[5m]))",
+          "expr": "sum by (outcome) (increase(llama_agent_agent_run_seconds_count[5m]))",
           "refId": "A",
           "editorMode": "code",
           "range": true,
@@ -747,13 +747,13 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
+          "unit": "short",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 10
           },
-          "decimals": 3
+          "decimals": 1
         },
         "overrides": []
       },
@@ -775,8 +775,8 @@
     {
       "id": 13,
       "type": "timeseries",
-      "title": "Chat invocation rate by route",
-      "description": "Request rate for /chat/stream by measured route. general is the direct/default ReAct path, agent is a single specialist path, and team is the @team path. This is one chat request per route call, not one count per specialist in @team.",
+      "title": "Chat invocations by route (calls/5m)",
+      "description": "Completed /chat/stream request counts per rolling 5-minute window, split by measured route. general is the direct/default ReAct path, agent is a single specialist path, and team is the @team path. This counts one chat request per route call, not one count per specialist in @team. increase() keeps sparse real traffic visible; Prometheus may extrapolate fractional counts between scrapes.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -793,7 +793,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (route) (rate(llama_agent_chat_seconds_count{route=~\"general|agent|team\"}[5m]))",
+          "expr": "sum by (route) (increase(llama_agent_chat_seconds_count{route=~\"general|agent|team\"}[5m]))",
           "refId": "A",
           "editorMode": "code",
           "range": true,
@@ -802,13 +802,13 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
+          "unit": "short",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 10
           },
-          "decimals": 3
+          "decimals": 1
         },
         "overrides": []
       },
@@ -885,8 +885,8 @@
     {
       "id": 15,
       "type": "timeseries",
-      "title": "MCP tool calls by outcome",
-      "description": "Rate of authenticated /mcp/tools handler calls by bounded result. ok is a non-error MCP result; mcp_error includes an MCP isError result or an MCP-layer HTTP error; timeout is the API wait_for timeout; unavailable is the circuit breaker/502-504 class; error is an unexpected failure; disabled is rejected by the feature flag. No prompts, arguments, or user IDs are metric labels.",
+      "title": "MCP tool calls by outcome (calls/5m)",
+      "description": "Authenticated /mcp/tools handler-call counts per rolling 5-minute window, split by bounded result. ok is a non-error MCP result; mcp_error includes an MCP isError result or an MCP-layer HTTP error; timeout is the API wait_for timeout; unavailable is the circuit breaker/502-504 class; error is an unexpected failure; disabled is rejected by the feature flag. This is an event count, not a rate or success percentage. increase() keeps sparse real calls visible; Prometheus may extrapolate fractional counts between scrapes. Prompts, arguments, and user IDs are never metric labels.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -903,7 +903,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (outcome) (rate(llama_agent_mcp_tool_calls_total[5m]))",
+          "expr": "sum by (outcome) (increase(llama_agent_mcp_tool_calls_total[5m]))",
           "refId": "A",
           "editorMode": "code",
           "range": true,
@@ -912,13 +912,13 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps",
+          "unit": "short",
           "custom": {
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 10
           },
-          "decimals": 3
+          "decimals": 1
         },
         "overrides": []
       },
@@ -941,7 +941,7 @@
       "id": 16,
       "type": "timeseries",
       "title": "MCP tool p90 latency by tool",
-      "description": "90th-percentile end-to-end API duration for /mcp/tools, grouped by the server tool name (unknown names are bucketed as other). Feature-disabled requests are excluded because they never reach the MCP server.",
+      "description": "90th-percentile end-to-end API duration for /mcp/tools, grouped by the server tool name (unknown names are bucketed as other). Computed from a rolling 10-minute histogram rate; sparse calls can leave this blank, and one call is only a smoke-test sample, not a meaningful percentile. Feature-disabled requests are excluded because they never reach the MCP server.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -996,7 +996,7 @@
       "id": 17,
       "type": "timeseries",
       "title": "Redis cache read outcomes",
-      "description": "Read-through JSON-cache reads by hit, miss, or error. Errors include Redis connection failures and invalid cached JSON. These counters exclude writes and are distinct from the in-process RAG semantic cache.",
+      "description": "Read-through JSON-cache reads by hit, miss, or error. Errors include Redis connection failures and invalid cached JSON. These counters exclude writes and are distinct from document-answer caching in the RAG layer.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1214,8 +1214,8 @@
     {
       "id": 21,
       "type": "timeseries",
-      "title": "RAG grounding & citation events",
-      "description": "RAG-only event counts for grounding checks and citation failures in the selected time range. A zero means no such events were recorded; a dead scrape also yields zero, so check API scrape health. It is not a quality score or proof that retrieval/citations are correct. Chroma/RAG verification must run before using this panel as evidence.",
+      "title": "Agent grounding & citation failures",
+      "description": "Generic numeric/tool-grounding claim counts from the multi-agent grounding flow plus failure-only document citation events. The grounding series is not specific to /documents/ask; citation_failures_total has no valid-check denominator. These are diagnostic counts only, not a RAG quality score and not a citation success rate. A zero may also mean no scrape data; check API scrape health.",
       "gridPos": {
         "h": 8,
         "w": 16,
@@ -1276,6 +1276,652 @@
           "mode": "multi"
         }
       }
+    },
+    {
+      "id": 22,
+      "type": "row",
+      "title": "Document RAG",
+      "description": "Document-answer runtime, request activity, retrieval, cache, CRAG, citation, and latency signals. These metrics describe different pipeline stages; none alone guarantees answer quality.",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 61
+      },
+      "panels": []
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "RAG runtime profile",
+      "description": "Startup-selected configuration from the running API: optimized/simple mode, configured store, reranker backend, and feature switches. This is not a live Chroma health probe or a quality score; use retrieval errors and API scrape health for operational signals.",
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 62
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (mode, vector_store, reranker, crag, hybrid, semantic_cache, contextual, decompose) (llama_agent_rag_runtime_info)",
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "range": false,
+          "instant": true,
+          "legendFormat": "{{mode}} | {{vector_store}} | reranker={{reranker}} | CRAG={{crag}} | hybrid={{hybrid}} | semantic cache={{semantic_cache}} | contextual={{contextual}} | decompose={{decompose}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "RAG profile not exported",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "name",
+        "noValue": "RAG profile not exported"
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Document Q&A HTTP responses (selected range)",
+      "description": "HTTP responses for POST /documents/ask, grouped by status code. A 200 is request activity only: it does not prove retrieval found useful chunks or that the generated answer was correct. No series means no matching responses in the selected range or no scrape data.",
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 66
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (status_code) (increase(llama_agent_http_responses_total{endpoint=\"/documents/ask\",method=\"POST\"}[$__range]))",
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "range": true,
+          "instant": false,
+          "legendFormat": "HTTP {{status_code}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "RAG retrieval outcomes (calls/5m)",
+      "description": "One event per document-context retrieval pass, including any retry. hit means at least one excerpt was placed in the answer context; empty means no excerpt was returned; error means retrieval and its fallback both failed. A hit does not prove the chunks were relevant.",
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 8,
+        "y": 66
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (result) (increase(llama_agent_rag_retrievals_total[5m]))",
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{result}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "RAG answer-cache lookups (calls/5m)",
+      "description": "Lookups in the per-process exact-answer memory cache (memory) and the RAG layer cache (rag); unexpected layer values are bounded as other. The RAG cache is semantic for OptimizedRAG and exact-query for SimpleRAG. These document-answer caches are distinct from Redis JSON caching. A cache hit bypasses fresh retrieval and does not create new CRAG or citation-check events.",
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 16,
+        "y": 66
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (cache, outcome) (increase(llama_agent_rag_answer_cache_accesses_total[5m]))",
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{cache}} / {{outcome}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "RAG retrieval latency p50 / p95",
+      "description": "Time spent finding and ranking excerpts for one retrieval pass. This excludes answer generation and CRAG; percentiles are unstable with a small sample count. Blank means no retrieval samples in the rate window.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 73
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(llama_agent_rag_retrieval_seconds_bucket[10m])))",
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "range": true,
+          "instant": false,
+          "legendFormat": "p50"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(llama_agent_rag_retrieval_seconds_bucket[10m])))",
+          "refId": "B",
+          "editorMode": "code",
+          "format": "time_series",
+          "range": true,
+          "instant": false,
+          "legendFormat": "p95"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 3,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Chunks placed in answer context p50 / p95",
+      "description": "Distribution of chunks actually placed into document-answer context, after ranking and top-k selection. This is not the number of all candidates searched; a larger context is not automatically better.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 73
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(llama_agent_rag_retrieved_chunks_bucket[10m])))",
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "range": true,
+          "instant": false,
+          "legendFormat": "p50 chunks"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(llama_agent_rag_retrieved_chunks_bucket[10m])))",
+          "refId": "B",
+          "editorMode": "code",
+          "format": "time_series",
+          "range": true,
+          "instant": false,
+          "legendFormat": "p95 chunks"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "CRAG verdicts (selected range)",
+      "description": "Actual verifier decisions during the selected time range, grouped by supported/unsupported/unsure. This is a count of answers that ran the verifier, not a pass rate or general answer-quality score. Short and cached answers may skip verification; increase() estimates can be fractional between scrapes.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 81
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (verdict) (increase(llama_agent_rag_crag_verdicts_total[$__range]))",
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{verdict}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 30,
+      "type": "timeseries",
+      "title": "Citation checks by outcome (selected range)",
+      "description": "Each checked document answer is counted as valid, invalid, or unsourced. Valid means the cited filename and chunk were present in retrieved excerpts; it does not establish that every claim is semantically entailed by that text. No series means no citation checks were observed in the selected range.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 81
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (result) (increase(llama_agent_rag_citation_checks_total[$__range]))",
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{result}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "auto",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 31,
+      "type": "stat",
+      "title": "Citation source-match share (selected range)",
+      "description": "Valid citation checks divided by all citation checks. This checks that cited file/chunk references existed in the excerpts; it is not semantic claim grounding. It is intentionally blank when there were no checks, and small samples should not be presented as a stable rate.",
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 0,
+        "y": 89
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "((sum(increase(llama_agent_rag_citation_checks_total{result=\"valid\"}[$__range])) or vector(0)) / sum(increase(llama_agent_rag_citation_checks_total[$__range]))) and on() (sum(increase(llama_agent_rag_citation_checks_total[$__range])) > 0)",
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "No citation checks",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "noValue": "No citation checks"
+      }
+    },
+    {
+      "id": 32,
+      "type": "stat",
+      "title": "Document Q&A p95 end-to-end latency",
+      "description": "p95 duration for POST /documents/ask, from the existing HTTP response-time histogram. Includes the whole route (retrieval, answer generation, CRAG, and response overhead); it is not retrieval-only latency. Needs enough requests to be meaningful.",
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 8,
+        "y": 89
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(llama_agent_response_time_seconds_bucket{endpoint=\"/documents/ask\",method=\"POST\"}[10m])))",
+          "refId": "A",
+          "editorMode": "code",
+          "format": "time_series",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 2,
+          "noValue": "No document-Q&A samples",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto",
+        "noValue": "No document-Q&A samples"
+      }
     }
   ],
   "refresh": "30s",
@@ -1311,6 +1957,6 @@
   "timezone": "browser",
   "title": "Llama Agent - API & LLMOps",
   "uid": "llama-agent-api",
-  "version": 2,
+  "version": 3,
   "weekStart": ""
 }

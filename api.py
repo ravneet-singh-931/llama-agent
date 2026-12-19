@@ -72,6 +72,7 @@ from modules.prometheus_metrics import (
     metrics_endpoint,
     prometheus_middleware,
     record_mcp_tool_call,
+    set_rag_runtime_info,
     timed_chat_stream,
 )
 
@@ -547,25 +548,71 @@ async def lifespan(app: FastAPI):
     # Use OptimizedRAG (hybrid search, reranker, CRAG, cache; contextual chunks opt-in) when enabled via env var.
     # Falls back to SimpleRAG for backward compatibility / when ChromaDB is unavailable.
     use_optimized = os.environ.get("USE_OPTIMIZED_RAG", "").lower() in ("true", "1", "yes")
+    rag_runtime_mode = "simple_fallback" if use_optimized else "simple"
+    rag_vector_store = "simple_memory"
+    rag_reranker = "none"
+    rag_crag = "off"
+    rag_hybrid = "off"
+    rag_semantic_cache = "off"
+    rag_contextual = "off"
+    rag_decompose = "off"
     if use_optimized:
         try:
             from modules.rag_optimizations import OptimizedRAG
             from modules.vector_store import get_vector_store
             vector_store = get_vector_store()
             app.state.rag = OptimizedRAG(vector_store)
+            rag_runtime_mode = "optimized"
+            if os.getenv("CHROMA_SERVER_URL"):
+                rag_vector_store = "shared_chroma"
+            elif type(vector_store).__name__ == "KeywordStore":
+                rag_vector_store = "keyword"
+            else:
+                rag_vector_store = "local_chroma"
+            rag_hybrid = "on"
+            rag_semantic_cache = "on"
+            rag_crag = "on" if os.getenv("RAG_CRAG", "1") == "1" else "off"
+            rag_contextual = "on" if os.getenv("RAG_CONTEXTUAL", "0") == "1" else "off"
+            rag_decompose = "on" if os.getenv("RAG_DECOMPOSE", "0") == "1" else "off"
             print("✅ OptimizedRAG initialized (hybrid search, cross-encoder reranker, "
                   "semantic cache; contextual summaries: "
-                  f"{'on' if os.getenv('RAG_CONTEXTUAL', '0') == '1' else 'off'}; query decomposition: "
-                  f"{'on' if os.getenv('RAG_DECOMPOSE', '0') == '1' else 'off'})")
+                  f"{'on' if rag_contextual == 'on' else 'off'}; query decomposition: "
+                  f"{'on' if rag_decompose == 'on' else 'off'})")
             # Load the reranker now (not on the first question) and say which
             # backend is really in use - "keyword" means no model was found.
-            print(f"🔎 Reranker: {app.state.rag.reranker_backend()} | "
-                  f"CRAG: {'on' if os.getenv('RAG_CRAG', '1') == '1' else 'off'}")
+            reranker_description = app.state.rag.reranker_backend()
+            reranker_lower = reranker_description.lower()
+            if reranker_lower.startswith("onnx"):
+                rag_reranker = "onnx"
+            elif reranker_lower.startswith("sentence-transformers"):
+                rag_reranker = "sentence_transformers"
+            elif reranker_lower.startswith("keyword"):
+                rag_reranker = "keyword"
+            else:
+                rag_reranker = "unknown"
+            print(f"🔎 Reranker: {reranker_description} | "
+                  f"CRAG: {'on' if rag_crag == 'on' else 'off'}")
         except Exception as e:
             print(f"⚠️  Failed to initialize OptimizedRAG, falling back to SimpleRAG: {e}")
             app.state.rag = SimpleRAG()
+            rag_runtime_mode = "simple_fallback"
+            rag_vector_store = "simple_memory"
+            rag_reranker = "none"
+            rag_crag = rag_hybrid = rag_semantic_cache = "off"
+            rag_contextual = rag_decompose = "off"
     else:
         app.state.rag = SimpleRAG()
+
+    set_rag_runtime_info(
+        mode=rag_runtime_mode,
+        vector_store=rag_vector_store,
+        reranker=rag_reranker,
+        crag=rag_crag,
+        hybrid=rag_hybrid,
+        semantic_cache=rag_semantic_cache,
+        contextual=rag_contextual,
+        decompose=rag_decompose,
+    )
     app.state.logger = AgentLogger()
     app.state.monitor = PerformanceMonitor()
     app.state.config = config

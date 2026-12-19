@@ -29,6 +29,7 @@ actually carries the state, is unchanged.
 import logging
 import os
 import re
+import time
 from typing import Dict
 
 from modules.api_utils import BoundedLRUCache, chunk_score, heap_top_k
@@ -346,6 +347,16 @@ def _doc_cache_key(rag, query: str) -> str:
     owner = getattr(rag, "owner", None) or "_global"
     return f"{owner}|{_doc_generation.get(owner, 0)}|{query}"
 
+
+def _record_rag_cache_access(cache: str, outcome: str) -> None:
+    """Best-effort telemetry for document-answer cache lookups."""
+    try:
+        from modules.prometheus_metrics import record_rag_answer_cache_access
+        record_rag_answer_cache_access(cache, outcome)
+    except Exception as _e:
+        degrade("RAG answer-cache metrics unavailable", _e)
+
+
 def _complete_with_fallback(client, messages, max_tokens):
     """Run a chat completion on the STRONG tier; on rate-limit/availability
     errors retry once on the FAST tier so strong-model quota limits never
@@ -369,6 +380,15 @@ def _get_groq_client(api_key: str):
         _groq_client = InstrumentedGroqClient(api_key=api_key, component="doc_answer")
     return _groq_client
 
+def _record_rag_retrieval(result: str, seconds: float, chunks: int) -> None:
+    """Best-effort metric hook shared by ordinary and comparison retrieval."""
+    try:
+        from modules.prometheus_metrics import record_rag_retrieval
+        record_rag_retrieval(result, seconds, chunks)
+    except Exception as _e:
+        degrade("RAG retrieval metrics unavailable", _e)
+
+
 def _retrieve_context(rag, query: str, top_k: int = 6, history: str = "") -> str:
     """Retrieve the top-k most relevant chunks for a query, ranked with a heap.
 
@@ -377,29 +397,61 @@ def _retrieve_context(rag, query: str, top_k: int = 6, history: str = "") -> str
     chunks), then ``heap_top_k`` for O(n log k) ranking on the best
     available score (see ``chunk_score``). Falls back to ``rag.get_context``
     (which returns all documents when nothing matches) if retrieval is
-    unavailable or empty.
+    unavailable or empty. Metrics count the chunks actually placed in the
+    answer context, not raw candidates or user/document identifiers.
     """
+    started = time.monotonic()
+    outcome = "error"
+    chunks_returned = 0
     try:
-        retrieve = getattr(rag, "retrieve", None)
-        if callable(retrieve):
-            chunks = retrieve(query, history=history, top_k=top_k * 3)
-        else:
-            chunks = rag.search(query, top_k * 3)
-    except Exception:
-        chunks = []
-    if not chunks:
         try:
-            return rag.get_context(query, top_k=top_k)
+            retrieve = getattr(rag, "retrieve", None)
+            if callable(retrieve):
+                chunks = retrieve(query, history=history, top_k=top_k * 3)
+            else:
+                chunks = rag.search(query, top_k * 3)
         except Exception:
-            return ""
-    top = heap_top_k(chunks, key=chunk_score, k=top_k)
-    context = "Relevant document excerpts:\n\n"
-    for c in top:
-        context += (
-            f"--- Source: {c.get('file', '?')} (chunk {c.get('chunk_index', '?')}) ---\n"
-            f"{c.get('content', '')}\n\n"
+            chunks = []
+        if not chunks:
+            try:
+                context = rag.get_context(query, top_k=top_k)
+            except Exception:
+                outcome = "error"
+                return ""
+            chunks_returned = (context or "").count("--- Source:")
+            outcome = "hit" if chunks_returned else "empty"
+            return context
+
+        top = heap_top_k(chunks, key=chunk_score, k=top_k)
+        chunks_returned = len(top)
+        context = "Relevant document excerpts:\n\n"
+        for c in top:
+            context += (
+                f"--- Source: {c.get('file', '?')} (chunk {c.get('chunk_index', '?')}) ---\n"
+                f"{c.get('content', '')}\n\n"
+            )
+        outcome = "hit" if chunks_returned else "empty"
+        return context
+    finally:
+        _record_rag_retrieval(
+            outcome, time.monotonic() - started, chunks_returned
         )
-    return context
+
+def _retrieve_document_context(rag, query: str, filename: str, top_k: int = 4) -> str:
+    """Retrieve ranked excerpts from one file and record that answer-context pass."""
+    started = time.monotonic()
+    outcome = "error"
+    chunks_returned = 0
+    try:
+        context = rag.get_context_for_document(query, filename, top_k=top_k)
+        chunks_returned = (context or "").count("--- Source:")
+        outcome = "hit" if chunks_returned else "empty"
+        return context
+    finally:
+        _record_rag_retrieval(
+            outcome, time.monotonic() - started, chunks_returned
+        )
+
 
 def _reformulate_doc_query(query: str, context: str, client) -> str:
     """Ask the fast model to rephrase a document question into a more
@@ -458,6 +510,19 @@ def _check_doc_citations(answer: str, context: str) -> str:
         report = check_citations(answer, context)
     except Exception:
         return answer                      # never break an answer over this
+
+    # This validates citation membership (file/chunk was in the excerpts),
+    # not whether the cited text semantically supports every claim.
+    citation_result = (
+        "valid" if report["ok"]
+        else "unsourced" if report["unsourced"]
+        else "invalid"
+    )
+    try:
+        from modules.prometheus_metrics import record_rag_citation_check
+        record_rag_citation_check(citation_result)
+    except Exception as _e:
+        degrade("RAG citation-check metric unavailable", _e)
     if report["ok"]:
         return answer
     try:
@@ -528,7 +593,7 @@ def _compare_documents(query: str, files, rag, client) -> str:
     # stripped) so retrieval is not diluted by the request's own words.
     topic = _distill_compare_query(query, files)
     for f in files:
-        ctx = rag.get_context_for_document(topic or query, f, top_k=4)
+        ctx = _retrieve_document_context(rag, topic or query, f, top_k=4)
         if ctx:
             parts.append(ctx)
     if not parts:
@@ -649,17 +714,31 @@ def answer_from_documents(query: str, rag) -> str:
     # Keyed by owner + that owner's upload generation: never cross-tenant,
     # never stale after a re-upload.
     cache_key = _doc_cache_key(rag, query)
-    cached = _doc_answer_cache.get(cache_key)
-    if _usable_doc_answer(cached):
+    try:
+        cached = _doc_answer_cache.get(cache_key)
+    except Exception:
+        _record_rag_cache_access("memory", "error")
+        raise
+    memory_hit = _usable_doc_answer(cached)
+    _record_rag_cache_access("memory", "hit" if memory_hit else "miss")
+    if memory_hit:
         return cached
 
-    # Semantic Cache (owner-scoped): serve a cached answer if one exists
-    # (an error cached by an older version is ignored -> answered fresh).
+    # The RAG layer's secondary cache is owner-scoped: optimized RAG uses a
+    # semantic cache, while SimpleRAG's fallback is exact-query. Ignore unusable
+    # legacy/error answers and answer fresh.
     get_cached = getattr(rag, "get_cached_answer", None)
-    cached = get_cached(query) if callable(get_cached) else None
-    if _usable_doc_answer(cached):
-        _doc_answer_cache.put(cache_key, cached)
-        return cached
+    if callable(get_cached):
+        try:
+            cached = get_cached(query)
+        except Exception:
+            _record_rag_cache_access("rag", "error")
+            raise
+        rag_cache_hit = _usable_doc_answer(cached)
+        _record_rag_cache_access("rag", "hit" if rag_cache_hit else "miss")
+        if rag_cache_hit:
+            _doc_answer_cache.put(cache_key, cached)
+            return cached
 
     def _remember(answer: str) -> None:
         # Never cache an empty, cut-off or error answer: asking again must retry.

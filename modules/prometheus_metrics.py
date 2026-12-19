@@ -118,7 +118,7 @@ LLM_COMPONENTS = ("research", "coder", "writer", "analyzer", "planner",
 AGENT_RUN_OUTCOMES = ("ok", "failed", "cached", "error", "cancelled")
 
 # Redis read-through cache outcomes. This deliberately measures reads through
-# modules.redis_store.get_json, not the separate in-process RAG semantic cache.
+# modules.redis_store.get_json, not the separate document-answer caches in RAG.
 # The fixed result label keeps the series count bounded and separates an empty
 # cache from a Redis connection/JSON error.
 REDIS_CACHE_ACCESS_OUTCOMES = ("hit", "miss", "error")
@@ -461,6 +461,109 @@ RAG_CRAG_VERDICTS = Counter(
     "Corrective-RAG checks of document answers against their excerpts",
     ["verdict"],  # supported | unsupported | unsure
 )
+
+
+# Document-RAG telemetry. Labels are intentionally bounded: never put a user,
+# query, filename, answer, or Chroma collection name on a Prometheus series.
+RAG_RETRIEVAL_RESULTS = ("hit", "empty", "error")
+RAG_RETRIEVALS = Counter(
+    "llama_agent_rag_retrievals_total",
+    "Document-RAG retrieval attempts by whether usable excerpts were returned",
+    ["result"],
+)
+RAG_RETRIEVAL_SECONDS = Histogram(
+    "llama_agent_rag_retrieval_seconds",
+    "Time spent retrieving/ranking document excerpts for one RAG pass",
+    buckets=[0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
+)
+RAG_RETRIEVED_CHUNKS = Histogram(
+    "llama_agent_rag_retrieved_chunks",
+    "Number of document chunks placed into one answer context",
+    buckets=[1, 2, 3, 5, 8, 12, 20, 50],
+)
+
+RAG_CITATION_RESULTS = ("valid", "invalid", "unsourced")
+RAG_CITATION_CHECKS = Counter(
+    "llama_agent_rag_citation_checks_total",
+    "Document-answer citation checks by outcome; valid means file/chunk matched the excerpts",
+    ["result"],
+)
+RAG_ANSWER_CACHE_ACCESS = Counter(
+    "llama_agent_rag_answer_cache_accesses_total",
+    "Document-answer cache lookups by cache layer and result",
+    ["cache", "outcome"],  # cache: memory | rag | other; outcome: hit | miss | error
+)
+
+RAG_RUNTIME_INFO = Gauge(
+    "llama_agent_rag_runtime_info",
+    "RAG configuration selected at API startup; value 1 means this profile is active",
+    ["mode", "vector_store", "reranker", "crag", "hybrid", "semantic_cache",
+     "contextual", "decompose"],
+)
+_RAG_RUNTIME_LABELS = {
+    "mode": {"optimized", "simple", "simple_fallback"},
+    "vector_store": {"shared_chroma", "local_chroma", "keyword", "simple_memory", "unknown"},
+    "reranker": {"onnx", "sentence_transformers", "keyword", "none", "unknown"},
+    "state": {"on", "off", "unknown"},
+}
+
+
+def record_rag_retrieval(result: str, seconds: float, chunks: int) -> None:
+    """Record one document-context retrieval pass; telemetry never breaks RAG."""
+    try:
+        result = result if result in RAG_RETRIEVAL_RESULTS else "error"
+        RAG_RETRIEVALS.labels(result=result).inc()
+        RAG_RETRIEVAL_SECONDS.observe(max(0.0, float(seconds)))
+        RAG_RETRIEVED_CHUNKS.observe(max(0, int(chunks)))
+    except Exception as _e:
+        degrade("RAG retrieval metrics dropped", _e)
+
+
+def record_rag_citation_check(result: str) -> None:
+    """Record one citation-validation outcome (not semantic claim support)."""
+    try:
+        label = result if result in RAG_CITATION_RESULTS else "invalid"
+        RAG_CITATION_CHECKS.labels(result=label).inc()
+    except Exception as _e:
+        degrade("RAG citation-check metric dropped", _e)
+
+
+def record_rag_answer_cache_access(cache: str, outcome: str) -> None:
+    """Record an answer-cache lookup using only fixed, low-cardinality labels."""
+    try:
+        cache = cache if cache in {"memory", "rag"} else "other"
+        outcome = outcome if outcome in {"hit", "miss", "error"} else "error"
+        RAG_ANSWER_CACHE_ACCESS.labels(cache=cache, outcome=outcome).inc()
+    except Exception as _e:
+        degrade("RAG answer-cache metric dropped", _e)
+
+
+def set_rag_runtime_info(
+    *, mode: str, vector_store: str, reranker: str, crag: str, hybrid: str,
+    semantic_cache: str, contextual: str, decompose: str,
+) -> None:
+    """Publish the bounded RAG startup profile without exposing env values."""
+    try:
+        values = {
+            "mode": mode,
+            "vector_store": vector_store,
+            "reranker": reranker,
+            "crag": crag,
+            "hybrid": hybrid,
+            "semantic_cache": semantic_cache,
+            "contextual": contextual,
+            "decompose": decompose,
+        }
+        for name in ("mode", "vector_store", "reranker"):
+            if values[name] not in _RAG_RUNTIME_LABELS[name]:
+                values[name] = "unknown"
+        for name in ("crag", "hybrid", "semantic_cache", "contextual", "decompose"):
+            if values[name] not in _RAG_RUNTIME_LABELS["state"]:
+                values[name] = "unknown"
+        RAG_RUNTIME_INFO.clear()
+        RAG_RUNTIME_INFO.labels(**values).set(1)
+    except Exception as _e:
+        degrade("RAG runtime profile metric dropped", _e)
 
 
 # Groq list prices, USD per 1M tokens (console.groq.com/docs/models, checked
