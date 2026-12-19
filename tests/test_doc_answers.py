@@ -272,6 +272,21 @@ def test_crag_verdicts(reply, ok, monkeypatch):
     assert call["max_tokens"] >= 256
 
 
+def test_crag_verifier_records_the_bounded_verdict_metric(monkeypatch):
+    from prometheus_client import REGISTRY
+
+    monkeypatch.setenv("RAG_CRAG", "1")
+    before = REGISTRY.get_sample_value(
+        "llama_agent_rag_crag_verdicts_total", {"verdict": "unsupported"}
+    ) or 0.0
+    rag = _verifier("UNSUPPORTED")
+
+    assert rag.verify_answer("some answer", "an excerpt") is False
+    assert REGISTRY.get_sample_value(
+        "llama_agent_rag_crag_verdicts_total", {"verdict": "unsupported"}
+    ) == before + 1
+
+
 def test_crag_sees_the_same_excerpts_the_answer_used(monkeypatch):
     monkeypatch.delenv("RAG_CRAG", raising=False)
     rag = _verifier("SUPPORTED")

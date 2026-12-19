@@ -90,8 +90,22 @@ def test_a_broken_checker_never_breaks_the_answer(api_mod, monkeypatch):
     assert api_mod._check_doc_citations(answer, _context(("report.pdf", "x"))) == answer
 
 
+def test_both_valid_and_invalid_citation_checks_are_counted(api_mod, monkeypatch):
+    """The new outcome counter supplies the denominator failures alone lacked."""
+    import modules.prometheus_metrics as pm
+
+    seen = []
+    monkeypatch.setattr(pm, "record_rag_citation_check", lambda result: seen.append(result))
+
+    valid = "Revenue grew 20% (report.pdf, chunk 1)."
+    api_mod._check_doc_citations(valid, _context(("report.pdf", "Revenue grew 20%.")))
+    invalid = "Revenue grew 20% (q4-marketing-deck.pdf, chunk 3)."
+    api_mod._check_doc_citations(invalid, _context(("report.pdf", "Revenue grew 20%.")))
+    assert seen == ["valid", "invalid"]
+
+
 def test_the_failure_is_counted_for_the_metric(api_mod, monkeypatch):
-    """The note is visible; the counter makes it queryable across runs."""
+    """The note is visible; the legacy failure-only counter remains available."""
     import modules.prometheus_metrics as pm
 
     seen = []

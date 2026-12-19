@@ -193,6 +193,49 @@ def test_a_fresh_boot_serves_the_endpoints_the_frontend_calls(monkeypatch, tmp_p
 
 # --------------------------------------------- optimized RAG fallback --
 
+def test_optimized_rag_startup_publishes_the_initialized_runtime_profile(
+    monkeypatch, tmp_path
+):
+    import modules.rag_optimizations as _ragopt
+    import modules.vector_store as _vector_store
+
+    class KeywordStore:
+        pass
+
+    class _OptimizedRag:
+        def __init__(self, store):
+            self.store = store
+
+        def reranker_backend(self):
+            return "ONNX cross-encoder"
+
+    monkeypatch.setattr(_ragopt, "OptimizedRAG", _OptimizedRag, raising=False)
+    monkeypatch.setattr(_vector_store, "get_vector_store", lambda: KeywordStore())
+    monkeypatch.delenv("CHROMA_SERVER_URL", raising=False)
+    monkeypatch.setenv("RAG_CRAG", "1")
+    monkeypatch.setenv("RAG_CONTEXTUAL", "0")
+    monkeypatch.setenv("RAG_DECOMPOSE", "0")
+    api, TestClient = _boot(monkeypatch, tmp_path, USE_OPTIMIZED_RAG="1")
+
+    with TestClient(api.app) as client:
+        assert client.get("/health").status_code in (200, 503)
+        from prometheus_client import REGISTRY
+        assert REGISTRY.get_sample_value(
+            "llama_agent_rag_runtime_info",
+            {
+                "mode": "optimized",
+                "vector_store": "keyword",
+                "reranker": "onnx",
+                "crag": "on",
+                "hybrid": "on",
+                "semantic_cache": "on",
+                "contextual": "off",
+                "decompose": "off",
+            },
+        ) == 1
+        assert type(api.app.state.rag).__name__ == "_OptimizedRag"
+
+
 def test_optimized_rag_falls_back_to_simple_rag_when_it_cannot_load(monkeypatch, tmp_path):
     """`USE_OPTIMIZED_RAG=true` with a broken stack must not stop startup.
 
@@ -214,3 +257,17 @@ def test_optimized_rag_falls_back_to_simple_rag_when_it_cannot_load(monkeypatch,
         assert type(api.app.state.rag).__name__ == "SimpleRAG", (
             f"expected a SimpleRAG fallback, got {type(api.app.state.rag).__name__}"
         )
+        from prometheus_client import REGISTRY
+        assert REGISTRY.get_sample_value(
+            "llama_agent_rag_runtime_info",
+            {
+                "mode": "simple_fallback",
+                "vector_store": "simple_memory",
+                "reranker": "none",
+                "crag": "off",
+                "hybrid": "off",
+                "semantic_cache": "off",
+                "contextual": "off",
+                "decompose": "off",
+            },
+        ) == 1
