@@ -299,9 +299,18 @@ class GroqLLM(LLM):
         Prometheus so both observability surfaces can report the same call.
         """
         try:
-            from opentelemetry import trace as otel_trace
+            # LlamaIndex's OpenInference handler creates spans with `start_span`
+            # rather than making them the active OTel context. Its helper resolves
+            # the dispatcher-active LLM span, which is the one we need to enrich.
+            from openinference.instrumentation.llama_index import (
+                get_current_span as get_llama_index_span,
+            )
 
-            span = otel_trace.get_current_span()
+            span = get_llama_index_span()
+            if span is None:
+                from opentelemetry import trace as otel_trace
+
+                span = otel_trace.get_current_span()
             if span is None or not span.is_recording():
                 return
             input_tokens = max(0, int(input_tokens or 0))
