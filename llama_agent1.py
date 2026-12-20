@@ -290,6 +290,38 @@ class GroqLLM(LLM):
             raw=response,
         )
 
+    def _record_trace_usage(self, input_tokens: int, output_tokens: int) -> None:
+        """Attach provider token usage to the active OpenInference LLM span.
+
+        The instrumentor serializes ``ChatResponse.raw`` into ``output.value``,
+        but Phoenix's token/cost summaries consume the standard OpenInference
+        token-count attributes. Keep those counts on the span as well as in
+        Prometheus so both observability surfaces can report the same call.
+        """
+        try:
+            # LlamaIndex's OpenInference handler creates spans with `start_span`
+            # rather than making them the active OTel context. Its helper resolves
+            # the dispatcher-active LLM span, which is the one we need to enrich.
+            from openinference.instrumentation.llama_index import (
+                get_current_span as get_llama_index_span,
+            )
+
+            span = get_llama_index_span()
+            if span is None:
+                from opentelemetry import trace as otel_trace
+
+                span = otel_trace.get_current_span()
+            if span is None or not span.is_recording():
+                return
+            input_tokens = max(0, int(input_tokens or 0))
+            output_tokens = max(0, int(output_tokens or 0))
+            span.set_attribute("llm.token_count.prompt", input_tokens)
+            span.set_attribute("llm.token_count.completion", output_tokens)
+            span.set_attribute("llm.token_count.total", input_tokens + output_tokens)
+        except Exception as _e:
+            # Tracing is best-effort and must never fail a model call.
+            degrade("Phoenix LLM token usage attributes not recorded", _e)
+
     def _record_usage(self, usage: Any) -> None:
         if usage is None:
             return
@@ -297,6 +329,7 @@ class GroqLLM(LLM):
             from modules.prometheus_metrics import record_llm_usage
             get = (lambda k: usage.get(k)) if isinstance(usage, dict) else (lambda k: getattr(usage, k, 0))
             tin, tout = get("prompt_tokens") or 0, get("completion_tokens") or 0
+            self._record_trace_usage(tin, tout)
             record_llm_usage(self.model, tin, tout, component=self.component)
             # Charge the same tokens to this subject's budget window, so
             # /chat/stream can refuse the next request when it is spent.

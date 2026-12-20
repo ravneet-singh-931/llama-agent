@@ -187,7 +187,10 @@ def test_swapping_the_vendor_keeps_the_llm_span():
     class _Resp:
         def __init__(self, t):
             self.choices = [_Choice(t)]
-            self.usage = None
+            self.usage = type("Usage", (), {
+                "prompt_tokens": 13,
+                "completion_tokens": 7,
+            })()
 
     class _Completions:
         def __init__(self):
@@ -211,9 +214,17 @@ def test_swapping_the_vendor_keeps_the_llm_span():
         llm._client = fake          # stand in for the vendor SDK
         exporter.clear()
         llm.chat([ChatMessage(role="user", content="hi")])
-        spans = [s.name for s in exporter.get_finished_spans()]
+        finished = exporter.get_finished_spans()
+        spans = [s.name for s in finished]
         assert spans, f"no span at all for {model}"
         assert any("LLM" in n or "llm" in n for n in spans), \
             f"no LLM span for {model}; got {spans}"
+        llm_spans = [s for s in finished if "LLM" in s.name or "llm" in s.name]
+        assert any(
+            s.attributes.get("llm.token_count.prompt") == 13
+            and s.attributes.get("llm.token_count.completion") == 7
+            and s.attributes.get("llm.token_count.total") == 20
+            for s in llm_spans
+        ), f"provider usage missing from LLM span attributes for {model}"
         # And the request really went to the fake SDK, not the network.
         assert fake.chat.completions.seen == [model]
