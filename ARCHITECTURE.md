@@ -68,9 +68,11 @@ The full source-backed, zoomable Archify export is the
 [standalone HTML artifact](frontend/public/architecture/hosted-topology.html),
 generated from [`hosted-topology.architecture.json`](frontend/public/architecture/hosted-topology.architecture.json).
 When the Vercel project is deployed from `frontend/`, the public file is served
-at `/architecture/hosted-topology.html`. No canonical public site URL is
-configured in this repository, so the relative repository link points to the
-artifact, not to a live hosted preview.
+at `/architecture/hosted-topology.html`. The GitHub Pages workflow publishes a
+diagram-only copy at
+[`diagram.html`](https://ravneet-singh-931.github.io/llama-agent/diagram.html)
+after its main-branch deployment succeeds. This is not the Vercel app's URL;
+no canonical Vercel domain is configured in this repository.
 
 ## Data Flow
 
