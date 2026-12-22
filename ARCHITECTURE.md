@@ -71,8 +71,14 @@ When the Vercel project is deployed from `frontend/`, the public file is served
 at `/architecture/hosted-topology.html`. The GitHub Pages workflow publishes a
 diagram-only copy at
 [`diagram.html`](https://ravneet-singh-931.github.io/llama-agent/diagram.html)
-after its main-branch deployment succeeds. This is not the Vercel app's URL;
-no canonical Vercel domain is configured in this repository.
+after its main-branch deployment succeeds. The `/chat/stream` trace is also
+published by that workflow at
+[`chat-stream.html`](https://ravneet-singh-931.github.io/llama-agent/chat-stream.html)
+after the updated main-branch deployment succeeds. The diagram is generated
+from the [source-cited Archify workflow](.archify/chat-stream-20261110/chat-stream.workflow.json).
+When the Vercel project is deployed from `frontend/`, its public path is
+`/architecture/chat-stream.html`. These are not the Vercel app's base URL; no
+canonical Vercel domain is configured in this repository.
 
 ## Data Flow
 
