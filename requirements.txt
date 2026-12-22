@@ -8,7 +8,8 @@
 # --- AI / LLM ---
 groq==1.5.0
 llama-index-core==0.14.23
-llama-index-llms-groq==0.5.0
+# The app wraps the Groq SDK in its own LlamaIndex LLM; the unused
+# llama-index-llms-groq wrapper only adds a transitive Transformers dependency.
 
 # --- Environment ---
 python-dotenv==1.2.2
@@ -35,12 +36,10 @@ openinference-instrumentation-llama-index==4.4.5
 # --- Data Processing ---
 pandas==2.3.3
 
-# --- Image processing (transitive, pinned for CVEs) ---
-# pillow is not imported directly; llama-index-core requires pillow>=9. Pinned here
-# because 13.0.0 fixes 35 CVEs. It used to be capped at <14 by streamlit's own
-# requirement (streamlit removed 2026-11-13 with the legacy UI), so this pin can
-# now move to whatever 14.x ships without waiting on that.
-pillow>=13.0.0  # 35 CVEs fixed in 13.0.0 (needs Python >= 3.11)
+# --- Image processing (transitive) ---
+# llama-index-core requires Pillow. CVE-2026-137940 has no patched PyPI release
+# yet (13.0.0 is latest); the affected ImageMath divide/modulo path is not used.
+pillow>=13.0.0  # needs Python >= 3.11
 
 # --- REST API ---
 fastapi==0.139.2
