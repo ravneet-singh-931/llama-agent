@@ -1,0 +1,530 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Llama Agent — /chat/stream Multi-Agent & Guardrail Flow",
+    "subtitle": "Current-source trace at 8fc6304 · local chat tools are separate from POST /mcp/tools",
+    "output": "frontend/public/architecture/chat-stream.html",
+    "animation": "trace",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/ravneet-singh-931/llama-agent",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "8fc63048264b7371dff17c80c152ffc34b9c439e"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "caller",
+      "label": "Chat client"
+    },
+    {
+      "id": "ingress",
+      "label": "HTTP, identity + spend guard"
+    },
+    {
+      "id": "runtime",
+      "label": "Fast paths + multi-agent"
+    },
+    {
+      "id": "general",
+      "label": "General ReAct route"
+    },
+    {
+      "id": "guard",
+      "label": "LLM / tool / output guardrails"
+    },
+    {
+      "id": "response",
+      "label": "Responses to chat"
+    },
+    {
+      "id": "telemetry",
+      "label": "OpenTelemetry + Prometheus"
+    },
+    {
+      "id": "mcp",
+      "label": "Separate MCP REST / SSE"
+    },
+    {
+      "id": "exceptions",
+      "label": "Early refusal outcomes",
+      "variant": "exception"
+    }
+  ],
+  "phases": [
+    {
+      "id": "intake-boundaries",
+      "label": "Intake + independent boundary",
+      "nodeIds": [
+        "chat_request",
+        "ingress_gate",
+        "path_router",
+        "mcp_caller",
+        "mcp_route",
+        "mcp_server",
+        "budget_refusal"
+      ]
+    },
+    {
+      "id": "agent-and-general-routes",
+      "label": "Agent routes + alternative general path",
+      "nodeIds": [
+        "agent_routes",
+        "general_stream",
+        "guardrail_policy",
+        "local_tools",
+        "chat_response",
+        "direct_reply",
+        "observability"
+      ]
+    }
+  ],
+  "mainPath": [
+    "chat_request",
+    "ingress_gate",
+    "path_router",
+    "agent_routes",
+    "guardrail_policy",
+    "chat_response"
+  ],
+  "nodes": [
+    {
+      "id": "chat_request",
+      "lane": "caller",
+      "type": "external",
+      "label": "Chat UI",
+      "sublabel": "POST /chat/stream",
+      "detail": "The browser sends a ChatRequest and receives an SSE stream. Body user_id is not used as the owner identity.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 420,
+          "end_line": 430,
+          "label": "ChatRequest schema"
+        }
+      ]
+    },
+    {
+      "id": "ingress_gate",
+      "lane": "ingress",
+      "type": "security",
+      "label": "Validate + authenticate",
+      "sublabel": "1–10k chars · optional auth · IP limits",
+      "detail": "The request body requires message length 1–10,000; optional_auth supports authenticated use with anonymous fallback. IP limits default to 60/minute and 1,000/hour (Redis or process-local fallback); /health, /metrics and / are exempt. Middleware creates an HttpOnly browser guest_id. _request_uid binds the authenticated UUID or stable guest identity; body user_id is not trusted. Missing LLM provider key returns 503 before stream creation. AGENT_USER_TOKEN_BUDGET defaults to 0 (disabled), with a 86,400s window; usage is Redis-backed or process-local, and exhaustion emits an early SSE refusal before timed_chat_stream (no chat-route SLO sample).",
+      "sources": [
+        {
+          "path": "modules/auth.py",
+          "line": 709,
+          "end_line": 745,
+          "label": "Optional authentication"
+        },
+        {
+          "path": "api.py",
+          "line": 891,
+          "end_line": 982,
+          "label": "Rate + guest middleware"
+        },
+        {
+          "path": "api.py",
+          "line": 2050,
+          "end_line": 2077,
+          "label": "Owner + per-user budget"
+        }
+      ]
+    },
+    {
+      "id": "general_stream",
+      "lane": "general",
+      "type": "backend",
+      "label": "General ReAct",
+      "sublabel": "fast tier · fit only · no tool loop",
+      "detail": "The default route builds user-scoped context, fits it to the fast-model input budget and streams run_agent_stream. It does not use the full multi-agent downgrade/wait guard; rate limits get a friendly notice, other model errors a generic notice, and an empty stream gets a rescue call.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2400,
+          "end_line": 2450,
+          "label": "General route + persistence"
+        },
+        {
+          "path": "llama_agent1.py",
+          "line": 763,
+          "end_line": 854,
+          "label": "General stream + fit"
+        }
+      ]
+    },
+    {
+      "id": "local_tools",
+      "lane": "guard",
+      "type": "backend",
+      "label": "Local function-tool loop",
+      "sublabel": "web_search + uploaded documents",
+      "detail": "Local tools include web_search, list_uploaded_documents and read_uploaded_document; RAG tools are scoped to the caller. Defaults: 4 rounds, 2 identical calls (third refused), 4,000 characters per result, estimated 48,000-token aggregate loop ceiling. Private/internal web destinations are rejected. This is not MCP.",
+      "sources": [
+        {
+          "path": "modules/agent_tools.py",
+          "line": 1,
+          "end_line": 20,
+          "label": "Local tool scope"
+        },
+        {
+          "path": "modules/agent_tools.py",
+          "line": 36,
+          "end_line": 52,
+          "label": "Loop caps + budgets"
+        },
+        {
+          "path": "modules/agent_tools.py",
+          "line": 445,
+          "end_line": 517,
+          "label": "Tool-round guard"
+        }
+      ]
+    },
+    {
+      "id": "direct_reply",
+      "lane": "response",
+      "type": "backend",
+      "label": "Direct SSE reply",
+      "sublabel": "done() · raw · bypasses filter",
+      "detail": "The direct helper persists the assistant reply, then sends config, full answer text and [DONE]. It bypasses StreamRedactor and timed_chat_stream. JSON memory is primary; PostgreSQL mirror and Redis invalidation are best-effort.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2129,
+          "end_line": 2134,
+          "label": "Direct done()"
+        },
+        {
+          "path": "api.py",
+          "line": 1639,
+          "end_line": 1649,
+          "label": "Persist message"
+        },
+        {
+          "path": "modules/api_utils.py",
+          "line": 212,
+          "end_line": 228,
+          "label": "Postgres / Redis mirror"
+        }
+      ]
+    },
+    {
+      "id": "chat_response",
+      "lane": "response",
+      "type": "external",
+      "label": "Chat client",
+      "sublabel": "SSE answer + [DONE]",
+      "detail": "The output shown on this path is route-specific: direct replies and early budget refusals are SSE too, but bypass the normal agent redactor/timing wrapper."
+    },
+    {
+      "id": "mcp_caller",
+      "lane": "mcp",
+      "type": "external",
+      "label": "Separate REST caller",
+      "sublabel": "not /chat/stream",
+      "detail": "An independent client invokes the MCP REST endpoint. Neither /chat/stream nor its local function-tool loop hands off to this boundary."
+    },
+    {
+      "id": "mcp_route",
+      "lane": "mcp",
+      "type": "backend",
+      "label": "POST /mcp/tools",
+      "sublabel": "authenticated · feature flag · 25s cap",
+      "detail": "Requires get_current_user and enable_mcp_agents. config/feature_flags.json enables the flag at 100%, but built-in defaults disable it, so missing/corrupt config may yield 404. The separate handler calls the MCP SSE client (default http://mcp-server:8001/sse; connect/read 5s/300s), with a 25s REST cap. Three failures open the in-process breaker for 30s; this separate path maps disabled/breaker/timeout/tool errors to 404/503/504/502. Neither /chat/stream nor local chat tools hand off here.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 3078,
+          "end_line": 3130,
+          "label": "Authenticated MCP handler"
+        },
+        {
+          "path": "modules/cicd_improvements.py",
+          "line": 91,
+          "end_line": 128,
+          "label": "Feature-flag defaults"
+        },
+        {
+          "path": "modules/mcp_client.py",
+          "line": 27,
+          "end_line": 108,
+          "label": "MCP SSE transport"
+        }
+      ]
+    },
+    {
+      "id": "mcp_server",
+      "lane": "mcp",
+      "type": "external",
+      "label": "MCP Agent Server",
+      "sublabel": "MCP JSON-RPC over SSE",
+      "detail": "Default MCP_SERVER_URL is http://mcp-server:8001/sse; connect/read client timeouts are 5s/300s. This remains outside /chat/stream.",
+      "sources": [
+        {
+          "path": "modules/mcp_client.py",
+          "line": 4,
+          "end_line": 18,
+          "label": "MCP client boundary"
+        }
+      ]
+    },
+    {
+      "id": "budget_refusal",
+      "lane": "exceptions",
+      "type": "security",
+      "label": "User spend cap hit",
+      "sublabel": "early SSE refusal",
+      "detail": "Emits budget reasoning, refusal text and [DONE] before timed_chat_stream, so no route-level chat SLO sample is recorded.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2060,
+          "end_line": 2077,
+          "label": "Budget refusal path"
+        }
+      ]
+    },
+    {
+      "id": "observability",
+      "lane": "telemetry",
+      "type": "cloud",
+      "label": "Phoenix + Prometheus",
+      "sublabel": "traces · chat SLOs · tokens · tool timing",
+      "detail": "Phoenix/OTel defaults to http://phoenix:6006/v1/traces, skips exporter registration if DNS fails, otherwise batches auto-instrumented FastAPI and LLM spans (prompt/completion/total tokens). Prometheus records chat route, outcome, full duration and time-to-first-answer-text; HTTP middleware captures full-body time. LLM usage/cost, model latency, guard actions and tool duration have separate metrics.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 747,
+          "end_line": 816,
+          "label": "Phoenix + FastAPI OTel"
+        },
+        {
+          "path": "modules/prometheus_metrics.py",
+          "line": 175,
+          "end_line": 198,
+          "label": "Chat route + outcome labels"
+        },
+        {
+          "path": "modules/prometheus_metrics.py",
+          "line": 708,
+          "end_line": 735,
+          "label": "LLM token + cost metrics"
+        }
+      ]
+    },
+    {
+      "id": "agent_routes",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Multi-agent routes",
+      "sublabel": "@team DAG · specialist stream",
+      "detail": "@team asks the planner for a 2–5-step JSON DAG (default-DAG fallback), then runs topological levels; AGENT_PARALLEL_STEPS, AGENT_REFLECT and AGENT_CRITIQUE default on. Parallel step events are buffered until completion and emitted in completion order. A specialist runs one execute_stream() agent; eligible strong-tier errors may fall back to fast, then plain strong/fast streaming. Both use the multi-agent guarded client; the synchronous team path has latency/token budgets and level timeouts, while inspected collaborate_stream() does not show those checks.",
+      "sources": [
+        {
+          "path": "multi_agent.py",
+          "line": 1516,
+          "end_line": 1611,
+          "label": "Team planner + DAG fallback"
+        },
+        {
+          "path": "multi_agent.py",
+          "line": 1837,
+          "end_line": 1975,
+          "label": "Parallel streaming + event buffering"
+        },
+        {
+          "path": "api.py",
+          "line": 2319,
+          "end_line": 2352,
+          "label": "Specialist stream route"
+        }
+      ]
+    },
+    {
+      "id": "path_router",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Fast-path + agent router",
+      "sublabel": "commands / docs first · @team / agent / general next",
+      "detail": "The route checks remember/recall/show-facts/search, name/fact answers, uploaded-document questions/follow-ups and greetings before agent dispatch; RAG/search work uses DOWNSTREAM_TIMEOUT=30s. Explicit UI agent selection can override greeting/keyword routing; @team or agent=team chooses collaboration, specialist prefix/keyword chooses one specialist (keyword priority coder, writer, planner, analyzer, research), otherwise general ReAct. A missing LLM key is a pre-stream HTTP 503; invalid body is 422 and IP quota is 429.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2136,
+          "end_line": 2174,
+          "label": "Command fast paths"
+        },
+        {
+          "path": "api.py",
+          "line": 2180,
+          "end_line": 2249,
+          "label": "Facts, docs, greeting + dispatch"
+        },
+        {
+          "path": "modules/routing.py",
+          "line": 274,
+          "end_line": 303,
+          "label": "Keyword router priority"
+        }
+      ]
+    },
+    {
+      "id": "guardrail_policy",
+      "lane": "guard",
+      "type": "security",
+      "label": "LLM guard + output policy",
+      "sublabel": "ITPM / 413 retry · partial SSN/card redaction",
+      "detail": "Two distinct stages are grouped here, not one global guarantee. Before provider calls, team/specialist InstrumentedGroqClient uses prepare_call: estimate int(chars/3.3)+6 tokens/message; input budget 6,000, strong/fast ITPM 7,000/8,000, proactive downgrade on, wait ≤20s; compaction trims old tool output → long context → latest message, and 413 shrinks to 60% then retries once. General ReAct only fits to the fast-model budget and does not use that full downgrade/wait path. After generation, StreamRedactor holds 24 chars and filters US SSNs + Luhn-valid card numbers only—not names, emails, phones, addresses or general PII. Only answer tokens use it; direct done() replies bypass it. Team does not flush before [DONE] and persists raw final_text/streamed; specialist flushes but persists raw full text; general flushes display but saves raw JSON memory before best-effort DB/Redis mirror. Stream deadline 300s is checked between events, not preemptive cancellation.",
+      "sources": [
+        {
+          "path": "multi_agent.py",
+          "line": 320,
+          "end_line": 421,
+          "label": "Guarded client + 413 retry"
+        },
+        {
+          "path": "modules/llm_guard.py",
+          "line": 48,
+          "end_line": 117,
+          "label": "Guard estimates + defaults"
+        },
+        {
+          "path": "modules/pii.py",
+          "line": 81,
+          "end_line": 136,
+          "label": "Stream redactor behavior"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "request-ingress",
+      "from": "chat_request",
+      "to": "ingress_gate",
+      "label": "POST + ChatRequest",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ingress-router",
+      "from": "ingress_gate",
+      "to": "path_router",
+      "label": "authenticated / guest owner; budget available",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "router-agents",
+      "from": "path_router",
+      "to": "agent_routes",
+      "label": "@team / selected specialist",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "router-general",
+      "from": "path_router",
+      "to": "general_stream",
+      "label": "otherwise",
+      "role": "branch"
+    },
+    {
+      "id": "router-direct",
+      "from": "path_router",
+      "to": "direct_reply",
+      "label": "command / fact / doc / greeting",
+      "role": "branch"
+    },
+    {
+      "id": "agents-guardrail",
+      "from": "agent_routes",
+      "to": "guardrail_policy",
+      "label": "team / specialist model calls",
+      "role": "main"
+    },
+    {
+      "id": "general-guardrail",
+      "from": "general_stream",
+      "to": "guardrail_policy",
+      "label": "fast-tier output; no full call guard",
+      "role": "branch"
+    },
+    {
+      "id": "guardrail-tools",
+      "from": "guardrail_policy",
+      "to": "local_tools",
+      "label": "model requests local function",
+      "role": "branch"
+    },
+    {
+      "id": "tools-next-call",
+      "from": "local_tools",
+      "to": "guardrail_policy",
+      "label": "tool result / next round",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "guardrail-client",
+      "from": "guardrail_policy",
+      "to": "chat_response",
+      "label": "filtered answer / SSE [DONE]",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "guardrail-observability",
+      "from": "guardrail_policy",
+      "to": "observability",
+      "label": "stream outcomes + telemetry",
+      "role": "async",
+      "variant": "dashed"
+    },
+    {
+      "id": "mcp-start",
+      "from": "mcp_caller",
+      "to": "mcp_route",
+      "label": "POST /mcp/tools",
+      "role": "main"
+    },
+    {
+      "id": "mcp-call",
+      "from": "mcp_route",
+      "to": "mcp_server",
+      "label": "authenticated MCP/SSE call",
+      "role": "main"
+    },
+    {
+      "id": "mcp-result",
+      "from": "mcp_server",
+      "to": "mcp_route",
+      "label": "JSON-RPC result",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "mcp-rest-return",
+      "from": "mcp_route",
+      "to": "mcp_caller",
+      "label": "REST result",
+      "role": "return"
+    },
+    {
+      "id": "budget-refusal",
+      "from": "ingress_gate",
+      "to": "budget_refusal",
+      "label": "used ≥ configured token cap",
+      "role": "error",
+      "variant": "security"
+    }
+  ]
+}
