@@ -171,12 +171,12 @@ jobs:
       - name: "\U0001F50D Scan for vulnerabilities"
         run: |
           pip install pip-audit bandit
-          # Ignored CVEs are reviewed + documented:
-          #  - PYSEC-2025-217, PYSEC-2026-2288/2289/2290, PYSEC-2026-3929: transformers (<5 pinned by
-          #    llama-index-llms-openai-like; no 4.x/5.10 fix exists upstream yet)
-          #  - PYSEC-2026-311, PYSEC-2026-3813/3814/3815: chromadb (latest 1.5.9, no upstream fix yet)
-          #  - PYSEC-2026-4174: transformers load_custom_generate() remote code (no fix; the app
-          #    never calls it - transformers is only a transitive dep of llama-index-llms-openai-like)
+          # Accepted-risk ignores, reviewed and documented:
+          #  - PYSEC-2026-311, PYSEC-2026-3813/3814/3815: chromadb 1.5.9 (no upstream fix yet)
+          #  - CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): Pillow 13.0.0 is the latest
+          #    PyPI release and the advisory has no patched version. It affects
+          #    ImageMath divide/modulo on crafted mode-I images; this repo does
+          #    not call ImageMath. Remove this ignore when Pillow ships a fix.
           #  - PYSEC-2026-3740: nltk (latest 3.10.3, no upstream fix yet)
           #  - PYSEC-2026-4403/4404/4405/4406: orjson 3.13.0, which is the newest
           #    release that exists - there is no version to upgrade to. All four
@@ -187,25 +187,13 @@ jobs:
           #    app would have to call; it does not. The other two (4403, 4405)
           #    are in loads(), reachable only through chromadb's own internal
           #    parsing of local files.
-          #
-          #    These four are accepted risk, not cleared risk. They were added
-          #    only because the alternative was a permanently red build, and a
-          #    build that is always red is one people stop reading - which is
-          #    the failure this whole audit was about. When chromadb stops
-          #    depending on orjson, or orjson ships a patched release, delete
-          #    these four lines in the same commit that bumps the pin.
           # Re-evaluate on every dependency bump; new CVEs still fail the build.
           pip-audit -r requirements.txt --progress-spinner off \
-            --ignore-vuln PYSEC-2025-217 \
-            --ignore-vuln PYSEC-2026-2288 \
-            --ignore-vuln PYSEC-2026-2289 \
-            --ignore-vuln PYSEC-2026-2290 \
-            --ignore-vuln PYSEC-2026-3929 \
             --ignore-vuln PYSEC-2026-311 \
             --ignore-vuln PYSEC-2026-3813 \
             --ignore-vuln PYSEC-2026-3814 \
             --ignore-vuln PYSEC-2026-3815 \
-            --ignore-vuln PYSEC-2026-4174 \
+            --ignore-vuln CVE-2026-137940 \
             --ignore-vuln PYSEC-2026-3740 \
             --ignore-vuln PYSEC-2026-4403 \
             --ignore-vuln PYSEC-2026-4404 \

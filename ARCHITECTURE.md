@@ -1,245 +1,240 @@
 # Llama Agent - Architecture Diagram
 
-## High-Level Architecture
+## High-Level Architecture (Hosted PaaS)
 
+The overview below describes the optional deployment in `deploy/paas/`, not the
+repository's local Docker Compose or Kubernetes topology. It is a provider and
+service map, not a live health view. Grafana Cloud supplies managed metrics
+and dashboards in this hosted topology.
+
+```mermaid
+flowchart LR
+    User["User / browser"]
+    subgraph Vercel["Vercel"]
+        Frontend["Next.js frontend"]
+    end
+    subgraph Render["Render"]
+        API["FastAPI API<br/>REST + WebSocket"]
+        Specialists["Five specialist roles<br/>two independent runtimes"]
+        MCP["MCP Agent Server<br/>public SSE · 5 role tools"]
+        Phoenix["Phoenix tracing<br/>OTLP collector"]
+    end
+    subgraph Railway["Railway"]
+        Gateway["Chroma auth gateway<br/>public bearer-auth entry"]
+        Chroma[("ChromaDB<br/>private backend")]
+    end
+    subgraph Neon["Neon"]
+        Postgres[("PostgreSQL<br/>application database")]
+    end
+    subgraph Upstash["Upstash"]
+        Redis[("Redis<br/>shared cache and state")]
+    end
+    subgraph GrafanaCloud["Grafana Cloud"]
+        ManagedMetrics["Managed Prometheus<br/>and Grafana"]
+    end
+    Groq["Groq API<br/>external inference"]
+
+    User -->|uses| Frontend
+    Frontend -->|HTTPS API| API
+    API -->|Direct /chat specialist route| Specialists
+    API -->|General / RAG calls| Groq
+    Specialists -->|Specialist LLM calls| Groq
+    API -->|API MCP client · SSE| MCP
+    MCP -->|Exposes roles as MCP tools| Specialists
+    API -->|Bearer-auth HTTPS| Gateway
+    Gateway -->|Railway private network| Chroma
+    API -->|SQL over TLS| Postgres
+    API -->|rediss over TLS| Redis
+    API -->|OTLP HTTP /v1/traces| Phoenix
+    ManagedMetrics -->|HTTPS scrape /metrics| API
 ```
-                                    ┌─────────────────────┐
-                                    │    User (Browser)    │
-                                    │   Chrome/Firefox/etc │
-                                    └──────────┬──────────┘
-                                               │
-                                               │ HTTPS
-                                               ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                          LOAD BALANCER LAYER                                │
-│                                                                             │
-│  ┌───────────────────────────────────────────────────────────────────────┐  │
-│  │                         Nginx (Port 80/443)                          │  │
-│  │                                                                       │  │
-│  │  • SSL Termination (HTTPS → HTTP)                                     │  │
-│  │  • Rate Limiting (100 req/min per IP)                                 │  │
-│  │  • Load Balancing (round-robin)                                       │  │
-│  │  • Static File Caching                                                │  │
-│  │  • CORS Headers                                                       │  │
-│  └───────────────────────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                               │
-                          ┌────────────────────┴────────────────────┐
-                          │                                         │
-                          ▼                                         ▼
-┌─────────────────────────────────────┐       ┌─────────────────────────────────────┐
-│          APPLICATION LAYER           │       │          API LAYER                  │
-│                                     │       │                                     │
-│  ┌───────────────────────────────┐  │       │  ┌───────────────────────────────┐  │
-│  │  Next.js UI (Port 3001)       │  │       │  │   FastAPI REST (Port 8000)    │  │
-│  │                               │  │       │  │                               │  │
-│  │                               │  │       │  │  • REST Endpoints             │  │
-│  │  • Chat Interface             │  │       │  │  • WebSocket Server           │  │
-│  │  • File Upload                │  │       │  │  • JWT Authentication         │  │
-│  │  • Login/Signup               │  │       │  │  • Pydantic Validation        │  │
-│  │  • Session Management         │  │       │  │  • Rate Limiting              │  │
-│  │  • Real-time Streaming        │  │       │  └───────────────────────────────┘  │
-│  └───────────────────────────────┘  │       │  ┌───────────────────────────────┐  │
-│                                     │       │  │  MCP Agent Server (Port 8001) │  │
-│                                     │       │  │  • SSE transport              │  │
-│                                     │       │  │  • 5 specialized agents       │  │
-│                                     │       │  └───────────────────────────────┘  │
-└─────────────────────────────────────┘       └─────────────────────────────────────┘
-                          │                                         │
-                          └────────────────────┬────────────────────┘
-                                               │
-                                               ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                           AI PIPELINE LAYER                                  │
-│                                                                             │
-│  ┌─────────────────────────────────────────────────────────────────────┐    │
-│  │                    Query Router (modules/routing)                    │    │
-│  │                                                                       │    │
-│  │  User Query ──→ Classify ──→ Route to:                               │    │
-│  │                              ├─→ Document Search (if files uploaded)  │    │
-│  │                              ├─→ Sub-question Decomposition (complex) │    │
-│  │                              └─→ General Answer (simple questions)    │    │
-│  └─────────────────────────────────────────────────────────────────────┘    │
-│                                    │                                        │
-│              ┌─────────────────────┼─────────────────────┐                  │
-│              │                     │                     │                  │
-│              ▼                     ▼                     ▼                  │
-│  ┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐         │
-│  │  Vector Search    │  │  Sub-questions   │  │  General LLM     │         │
-│  │  (ChromaDB)       │  │  (LlamaIndex)    │  │  (Groq API)      │         │
-│  │                   │  │                   │  │                   │         │
-│  │  • Embed query    │  │  • Break into     │  │  • Direct answer  │         │
-│  │  • Find similar   │  │    smaller parts  │  │  • No documents   │         │
-│  │  • Cosine sim     │  │  • Search each    │  │  • Quick response │         │
-│  └────────┬─────────┘  └────────┬─────────┘  └──────────────────┘         │
-│           │                     │                                           │
-│           └─────────────────────┼─────────────────────┘                     │
-│                                 │                                           │
-│                                 ▼                                           │
-│  ┌─────────────────────────────────────────────────────────────────────┐    │
-│  │                      Re-ranking (CrossEncoder)                       │    │
-│  │                                                                       │    │
-│  │  • Top 18 candidates from search                                   │      │
-│  │  • Re-score by relevance to original query                           │    │
-│  │  • Return top 6 most relevant chunks                                 │    │
-│  └─────────────────────────────────────────────────────────────────────┘    │
-│                                 │                                           │
-│                                 ▼                                           │
-│  ┌─────────────────────────────────────────────────────────────────────┐    │
-│  │                     Answer Generation (Groq API)                     │    │
-│  │                                                                       │    │
-│  │  Context (relevant chunks) + User Query ──→ Groq LLM ──→ Answer     │    │
-│  └─────────────────────────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                               │
-                                               ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                            DATA LAYER                                        │
-│                                                                             │
-│  ┌─────────────────────────┐  ┌─────────────────────────┐                 │
-│  │   PostgreSQL (Port 5432) │  │    Redis (Port 6379)    │                 │
-│  │                          │  │                          │                 │
-│  │  • User Accounts         │  │  • Session Cache         │                 │
-│  │  • Chat History          │  │  • Rate Limit Counters   │                 │
-│  │  • API Keys              │  │  • WebSocket Pub/Sub     │                 │
-│  │  • Document Metadata     │  │  • Query Cache           │                 │
-│  └─────────────────────────┘  └─────────────────────────┘                 │
-│                                                                             │
-│  ┌─────────────────────────┐  ┌─────────────────────────┐                 │
-│  │  ChromaDB (Vectors)      │  │   File System            │                 │
-│  │                          │  │                          │                 │
-│  │  • Document Embeddings   │  │  • Uploaded PDFs         │                 │
-│  │  • Semantic Search       │  │  • Text Files            │                 │
-│  │  • Cosine Similarity     │  │  • CSV Data              │                 │
-│  │  • Persistent Storage    │  │  • Documents/            │                 │
-│  └─────────────────────────┘  └─────────────────────────┘                 │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                               │
-                                               ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                       OBSERVABILITY LAYER                                    │
-│                                                                             │
-│  ┌─────────────────────────────────────────────────────────────────────┐    │
-│  │                        Monitoring Stack                              │    │
-│  │                                                                       │    │
-│  │  Prometheus ──→ Grafana (Dashboards)                                 │    │
-│  │  • Request metrics      • Visual graphs                              │    │
-│  │  • Response times       • Alert rules                                 │    │
-│  │  • Error rates          • Custom dashboards                           │    │
-│  └─────────────────────────────────────────────────────────────────────┘    │
-│                                                                             │
-│  ┌─────────────────────────────────────────────────────────────────────┐    │
-│  │                         Logging Stack                                │    │
-│  │                                                                       │    │
-│  │  Promtail ──→ Loki ──→ Grafana                                       │    │
-│  │  • Ship logs         • Store logs     • Query logs                    │    │
-│  │  • From containers   • Searchable     • Visualize                     │    │
-│  └─────────────────────────────────────────────────────────────────────┘    │
-│                                                                             │
-│  ┌─────────────────────────────────────────────────────────────────────┐    │
-│  │                       AI Observability                               │    │
-│  │                                                                       │    │
-│  │  Phoenix (Arize AI)                                                  │    │
-│  │  • Trace every RAG step                                              │    │
-│  │  • Debug wrong answers                                               │    │
-│  │  • See AI thinking process                                           │    │
-│  │  • OpenTelemetry spans                                               │    │
-│  └─────────────────────────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+
+The Research, Coder, Writer, Analyzer, and Planner are logical roles, not
+separate hosted services. FastAPI instantiates its own `MultiAgentOrchestrator`
+in the API process for direct `/chat` routing. Separately, the Render MCP
+server exposes the five roles as MCP tools (`research_agent`, `coder_agent`,
+`writer_agent`, `analyzer_agent`, and `planner_agent`), plus `collaborate` and
+`team_status`. When the authenticated `/mcp/tools` route is used, the API's MCP
+client connects to the separate server over SSE. Role-tool handlers run in the
+MCP process and instantiate their own orchestrator; the agents themselves are
+not separate SSE services. The raw SSE endpoint is public and unauthenticated,
+so login on `/mcp/tools` does not protect direct calls to that endpoint. This
+optional integration path is not a hop on every `/chat` request.
+
+Grafana Cloud supplies managed Prometheus and Grafana; the diagram does not
+imply a standalone Prometheus deployment.
+
+The full source-backed, zoomable Archify export is the
+[standalone HTML artifact](frontend/public/architecture/hosted-topology.html),
+generated from [`hosted-topology.architecture.json`](frontend/public/architecture/hosted-topology.architecture.json).
+When the Vercel project is deployed from `frontend/`, the public file is served
+at `/architecture/hosted-topology.html`. The GitHub Pages workflow publishes a
+diagram-only copy at
+[`diagram.html`](https://ravneet-singh-931.github.io/llama-agent/diagram.html)
+after its main-branch deployment succeeds. This is not the Vercel app's URL;
+no canonical Vercel domain is configured in this repository.
 
 ## Data Flow
 
-### 1. User Uploads Document
+### 1. User uploads a document
 
-```
-User ──→ Nginx ──→ Next.js ──→ FastAPI ──→ PostgreSQL (metadata)
-                                    │
-                                    ├──→ File System (save file)
-                                    │
-                                    └──→ ChromaDB (create embeddings)
-```
-
-### 2. User Asks Question
-
-```
-User ──→ Nginx ──→ Next.js ──→ FastAPI
-                                    │
-                                    ▼
-                              Query Router
-                                    │
-                    ┌───────────────┼───────────────┐
-                    │               │               │
-                    ▼               ▼               ▼
-              Vector Search   Sub-questions   General LLM
-                    │               │               │
-                    └───────────────┼───────────────┘
-                                    │
-                                    ▼
-                              Re-ranking
-                                    │
-                                    ▼
-                           Answer Generation
-                                    │
-                                    ▼
-                              Next.js ──→ User
+```mermaid
+flowchart LR
+    Browser["User's browser"] --> Frontend["Vercel · Next.js"]
+    Frontend -->|HTTPS · /documents/upload| API["Render · FastAPI"]
+    subgraph RenderDisk["Render instance filesystem"]
+        Uploads[("Per-user uploads<br/>ephemeral originals")]
+    end
+    API -->|temporarily writes original| Uploads
+    Uploads -->|read for indexing| API
+    API -->|owner-scoped chunks · bearer HTTPS| Gateway["Railway · auth gateway"]
+    Gateway -->|private Railway network| Chroma[("ChromaDB<br/>shared vector index")]
 ```
 
-### 3. Observability Flow
+The API stages the original under `uploads/<user>/` and indexes its chunks in
+the shared ChromaDB through the Railway bearer-token gateway. Render's hosted
+filesystem is ephemeral: the uploaded originals are not durable across a
+restart or redeploy. The indexed chunks and their owner metadata live in the
+shared ChromaDB; PostgreSQL is not the document-file store.
 
+### 2. User asks a question
+
+```mermaid
+flowchart TB
+    Browser["User's browser"] --> Frontend["Vercel · Next.js"]
+    Frontend -->|HTTPS chat request| API["Render · FastAPI"]
+    API --> Route{"Intent routing"}
+
+    Route -->|Uploaded-document question| RAG["Owner-scoped retrieval"]
+    RAG -->|Bearer-auth HTTPS| Gateway["Railway auth gateway"]
+    Gateway -->|Private route| Chroma[("ChromaDB")]
+    Chroma -->|Relevant chunks| RAG
+    RAG -->|Query plus retrieved context| Groq["Groq API"]
+
+    Route -->|Direct specialist /chat path| Orchestrator["FastAPI MultiAgentOrchestrator<br/>in-process roles"]
+    Orchestrator -->|One or more specialist calls| Groq
+    Route -->|General request| GeneralAgent["General ReAct agent<br/>inside the API process"]
+    GeneralAgent -->|LLM calls| Groq
+
+    API -->|/mcp/tools (login) · API MCP client / SSE| MCP["Render MCP Agent Server<br/>public SSE · 5 role tools"]
+    MCP -->|Dispatches tool handler locally| MCPTools["5 role tools + collaborate<br/>+ team_status"]
+    MCPTools -->|Specialist LLM calls| Groq
+    Groq -->|Tool-agent output| MCPTools
+    MCPTools -->|Tool result| MCP
+    API -->|Conversation history| Postgres[("Neon PostgreSQL")]
+    API -->|Facts, cache, and session state| Redis[("Upstash Redis")]
+    Groq -->|Direct chat answer| API
+    MCP -->|SSE tool result| API
+    API -->|Response| Frontend
+    Frontend --> Browser
 ```
-AI Pipeline ──→ PhoenixTracer ──→ OpenTelemetry Spans ──→ Phoenix Dashboard
-                    │
-                    └──→ Prometheus Metrics ──→ Grafana Dashboard
+
+Document questions retrieve only the requesting user's indexed chunks before
+calling Groq for an answer. FastAPI routes specialized `/chat` requests through
+its own in-process `MultiAgentOrchestrator`; multiple matched specialists can
+run concurrently. Separately, a logged-in call to `/mcp/tools` uses the API's
+MCP client to connect over SSE to the distinct Render MCP server. The server
+exposes `research_agent`, `coder_agent`, `writer_agent`, `analyzer_agent`, and
+`planner_agent` as tools, plus `collaborate` and `team_status`. Role-tool
+handlers instantiate their own orchestrator and invoke the roles in-process;
+SSE connects only the API client and MCP server, not the agents to each other.
+The raw SSE endpoint itself is public and unauthenticated. This MCP path is not
+a hop on every `/chat` request. The API persists conversation history to
+PostgreSQL and uses Redis for shared facts and other shared state.
+
+### 3. Observability flow
+
+```mermaid
+flowchart LR
+    API["Render · instrumented FastAPI"] -->|OTLP HTTP · /v1/traces| Phoenix["Render · Phoenix"]
+    Grafana["Grafana Cloud<br/>managed Prometheus + Grafana"] -->|HTTPS scrape · /metrics| API
 ```
 
-## Container Communication
+Prometheus is managed inside Grafana Cloud; there is no separately deployed
+Prometheus server in this hosted path. Treat Phoenix traces as sensitive because they can include
+prompts and completions; its retention is seven days and its SQLite-backed data
+is not durable across a service restart.
 
+## Container Communication (Hosted PaaS Services)
+
+This view describes the service-to-service paths in `deploy/paas/`. These are
+provider endpoints, not Docker DNS names or host-published container ports;
+local Compose networking is called out separately below.
+
+```mermaid
+flowchart LR
+    subgraph Vercel["Vercel"]
+        Frontend["Next.js frontend"]
+    end
+    subgraph Render["Render"]
+        API["FastAPI API"]
+        Agents["Five specialist roles<br/>logical roles, two runtimes"]
+        MCP["MCP Agent Server<br/>public SSE · 5 role tools"]
+        Phoenix["Phoenix tracing<br/>OTLP collector"]
+    end
+    subgraph Railway["Railway"]
+        Gateway["Chroma auth gateway<br/>public HTTPS"]
+        Chroma[("ChromaDB<br/>private backend")]
+    end
+    subgraph Neon["Neon"]
+        Postgres[("PostgreSQL")]
+    end
+    subgraph Upstash["Upstash"]
+        Redis[("Redis")]
+    end
+    subgraph GrafanaCloud["Grafana Cloud"]
+        Metrics["Managed Prometheus<br/>and Grafana"]
+    end
+    Groq["Groq API"]
+
+    Frontend -->|HTTPS API and WebSocket| API
+    API -->|SQL over TLS| Postgres
+    API -->|rediss over TLS| Redis
+    API -->|Bearer-auth HTTPS| Gateway
+    Gateway -->|Railway private network| Chroma
+    API -->|API MCP client · SSE| MCP
+    API -->|OTLP HTTP /v1/traces| Phoenix
+    API -->|General / RAG LLM calls| Groq
+    API -->|Direct /chat specialist route| Agents
+    Agents -->|Specialist LLM calls| Groq
+    MCP -->|Exposes 5 specialist roles as tools| Agents
+    Metrics -->|HTTPS scrape /metrics| API
 ```
-┌──────────────┐
-│   Nginx      │──────→ Next.js (3001)
-└──────────────┘       FastAPI (8000)
-       │ HTTP
-       ▼
-┌──────────────┐
-│   Next.js    │──────→ FastAPI (8000)
-│              │       PostgreSQL (5432)
-└──────────────┘       Redis (6379)
-       │               Phoenix (6006)
-       │ HTTP
-       ▼
-┌──────────────┐
-│   FastAPI    │──────→ PostgreSQL (5432)
-└──────────────┘       Redis (6379)
-       │               Groq API (external)
-       │               ChromaDB (shared service)
-       │ SSE
-       ▼
-┌──────────────┐
-│ MCP Server   │──────→ Multi-Agent System ──→ Groq API
-└──────────────┘
-```
 
-Three things about this graph that the arrows do not show, all verified in the
-config rather than the picture:
+The Railway gateway validates the bearer token on protected paths, strips it
+before forwarding to Chroma over Railway's private network, and leaves only
+`/health` unauthenticated. The Render MCP server exposes
+`research_agent`, `coder_agent`, `writer_agent`, `analyzer_agent`, and
+`planner_agent` as tools, plus `collaborate` and `team_status`. FastAPI's
+login-protected `/mcp/tools` route uses the API's MCP client to call those tools
+over SSE. The raw MCP endpoint is public and unauthenticated. Tool handlers run
+in the MCP process and instantiate their own orchestrator to invoke specialist
+roles in-process; SSE connects the API client to the MCP server, not the agent
+roles to each other. This is separate from the API's direct `/chat`
+orchestration path: both processes instantiate the same logical roles, not one
+shared orchestrator. Phoenix receives OTLP HTTP at `/v1/traces`; it is also
+unauthenticated, traces can contain prompts and completions, retention is seven
+days, and its SQLite data is lost when the service restarts. Grafana Cloud
+scrapes the API's HTTPS `/metrics` endpoint (`METRICS_ALLOW_PROXIED=1` in the
+Render config).
 
-* **`Next.js` has no database client.** It reaches the API through a rewrite
-  (`frontend/next.config.ts:70`, `/api/:path*` → `api:8000`) and does nothing else,
-  so the arrows from `Next.js` to Postgres/Redis/Phoenix are wrong: it is a proxy,
-  not a data client. The API remains the only path to data.
-* **There are three doors, not one.** `nginx` publishes `80`/`443`; `frontend`
-  publishes `3001`; and `api` publishes **`8000`** (`docker-compose.yml:157`,
-  "for direct access"). The observability services are all bound to
-  `127.0.0.1` instead. So a request to `host:8000` never passes nginx — it skips
-  TLS, and it skips nginx's `limit_req`. It does **not** skip the application's own
-  rate limiting, security headers, or CORS: `api.py:745` and `api.py:766` implement
-  all three in middleware, which is why bypassing the proxy loses encryption and
-  nothing else.
-* **The rate limit is not 100 req/min.** `nginx.conf:48` declares
-  `rate=10r/s` with `burst=20 nodelay`, applied only inside `location /api/`
-  (`nginx.conf:149`). `/ws/` and `/` have no `limit_req` at all, and the upstream is
-  `least_conn` with a single uncommented server (`nginx.conf:66-76`) — the replica
-  lines are commented out, so no balancing is happening today.
+### Local Docker Compose notes (not the hosted path)
+
+These details apply only to the separate Compose stack and are not arrows in the
+hosted diagram above:
+
+- **Next.js is a proxy, not a data client.** It rewrites `/api/:path*` to
+  `api:8000` (`frontend/next.config.ts`) and has no database client, so it does
+  not connect directly to PostgreSQL, Redis, or Phoenix.
+- **Compose has three app entry points.** Nginx publishes `80`/`443`, the
+  frontend publishes `3001`, and the API publishes `8000` for direct access
+  (`docker-compose.yml`). Observability services bind to loopback. A direct
+  request to `host:8000` bypasses Nginx TLS and its `limit_req`, but not the
+  API's own rate limiting, security headers, or CORS middleware (`api.py`).
+- **The old “100 req/min” and round-robin labels were wrong.** `nginx.conf`
+  applies `rate=10r/s` with `burst=20 nodelay` only under `/api/`; `/ws/` and
+  `/` have no `limit_req`. Its upstream uses `least_conn` with one active server,
+  so it is not currently balancing replicas.
 
 ### Shared state (multi-replica safe)
 
@@ -277,7 +272,11 @@ Both keep ChromaDB cluster-internal (no published host port).
 
 ---
 
-## Security Layers
+## Security Layers (Local Docker Compose)
+
+This diagram describes the local Compose ingress. In the hosted PaaS overview
+above, public ingress and TLS are provider-managed; the separate Railway gateway
+protects access to the private Chroma backend.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -369,7 +368,7 @@ notice so the job cannot go red for reasons unrelated to the product.
 
 ## Scalability
 
-### Current (Single Server)
+### Current (Single Host, Docker Compose)
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -450,6 +449,9 @@ trade-off attached.*
 
 ### Tech stack
 
+This inventory describes the local/self-hosted footprint; the optional hosted
+PaaS variant is mapped above.
+
 *Moved out of the README, 2026-12-13.*
 
 | Layer | Technology |
@@ -458,7 +460,7 @@ trade-off attached.*
 | **Backend** | FastAPI, Python 3.11, asyncpg |
 | **Database** | PostgreSQL 15, Redis 7, ChromaDB |
 | **AI/ML** | Groq (`qwen/qwen3.8-27b` strong, `openai/gpt-oss-20b` fast), LlamaIndex, onnxruntime (reranker) |
-| **Agents** | 5 specialized agents (Research, Coder, Writer, Planner, Analyzer) via MCP/SSE |
+| **Agents** | Five logical specialist roles; orchestrated in-process by FastAPI and separately exposed as tools by the MCP/SSE server |
 | **Observability** | Phoenix (Arize), OpenTelemetry, OpenInference |
 | **Monitoring** | Prometheus, Grafana, Loki, Promtail, node-exporter |
 | **Infrastructure** | Docker Compose (13 services), Nginx, Kubernetes (k8s/) |
