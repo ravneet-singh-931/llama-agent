@@ -1,0 +1,48 @@
+name: Publish hosted diagram to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+      - arena/1e4f8f49-llama-agent
+    paths:
+      - .github/workflows/publish-diagram.yml
+      - frontend/public/architecture/hosted-topology.html
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: hosted-diagram-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/arena/1e4f8f49-llama-agent'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Stage standalone diagram with a short URL
+        run: |
+          mkdir -p _site
+          cp frontend/public/architecture/hosted-topology.html _site/diagram.html
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
