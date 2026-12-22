@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - arena/1e4f8f49-llama-agent
     paths:
       - .github/workflows/publish-diagram.yml
       - frontend/public/architecture/hosted-topology.html
@@ -21,7 +20,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/arena/1e4f8f49-llama-agent'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
