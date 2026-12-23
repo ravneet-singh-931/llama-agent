@@ -18,36 +18,6 @@ The topology map describes the optional split-platform deployment; it is an arch
 - **MCP integration** — an MCP server can expose agent tools over SSE. Its access boundary differs between the authenticated API route and the raw server endpoint; see the deployment and security notes.
 - **LLMOps** — OpenTelemetry traces in Phoenix and Prometheus/Grafana metrics for chat, agents, token use, guard actions, retrieval, and spend.
 
-## Measured engineering results
-
-These are scoped measurements from committed evaluation data and tests, not a benchmark against other assistants.
-
-### Retrieval ranking: hit@6 is unchanged; the reranker changes order
-
-The no-LLM retrieval evaluation uses six fictional documents for one test user, a separate memo for a second user, and 44 fixed questions (38 answerable). It measures whether a relevant passage appears among the six excerpts supplied to the answer model.
-
-| Setup | Hit@1 | Hit@6 | MRR | p50 retrieval latency |
-|---|---:|---:|---:|---:|
-| Vector search | 27/38 | 35/38 | 0.79 | 0.29 s |
-| Hybrid (vector + BM25) | 28/38 | 35/38 | 0.80 | 0.28 s |
-| Hybrid + ONNX reranker | 31/38 | 35/38 | 0.86 | 1.25 s |
-
-All three setups reach **35/38 (92.1%) at hit@6**. The deployed reranker moves four more relevant passages to rank one than vector-only retrieval, but does not improve top-six reachability; p50 latency also increases. This is evidence about ranking on a small regression set, not generated-answer accuracy or a general RAG benchmark. The full result and negative findings are in [`docs/RAG_FINDINGS.md`](docs/RAG_FINDINGS.md).
-
-The hybrid retriever uses **0.7 vector + 0.3 BM25** weighting. The CPU INT8 ONNX reranker uses the `ms-marco-MiniLM-L-6-v2` model. Hybrid-only retrieval was not measurably better than vector search on this corpus.
-
-### Tenant isolation: zero leaks observed in the fixed fixture
-
-The CI retrieval evaluation checks whether results for one test user include the second user's memo and fails if it detects a cross-user leak. It has detected **zero leaks in this fixture**. That is a useful regression check, not proof of isolation against every user, document, or attack.
-
-### Evaluation integrity: 35% was not an overall score
-
-In one historical 60-case nightly, the provider quota ran out: **21 cases passed, 8 failed, and 31 were ungraded**. The raw 21/60 figure was **35%**; among the 29 cases that actually ran, 21/29 passed (**72.4% of attempted cases**). At **48.3% coverage**, the run could not support an overall pass rate and is now reported as `INCONCLUSIVE`.
-
-Coverage handling is category-aware. A modest loss confined to the deliberately-last expensive tail is reported differently from a severe or spread-out loss like this 31-case run; **not every run below 90% coverage is automatically labelled inconclusive**. See [`docs/EVAL_FINDINGS.md`](docs/EVAL_FINDINGS.md).
-
-A separate retrospective analysis of 13 green nightlies found the judge's **fabrication flag rate** rise from **6.88% to 12.93%** (first-four versus last-four-run means), while pass rate stayed roughly flat (**65.0% to 64.2%**). The nightly gate did not catch that trend; it was found by analyzing the series. The judge has not been validated against human labels, and nightly coverage was incomplete, so this is an instrument warning—not a verified increase in application fabrications. Details and caveats: [`docs/DRIFT_FINDING.md`](docs/DRIFT_FINDING.md).
-
 ## Architecture and execution flows
 
 ### 1. Optional hosted topology
@@ -113,6 +83,36 @@ This view covers Document Q&A HTTP responses, retrieval and cache outcomes, retr
 > **Reading note:** These are point-in-time captures, not service guarantees. Interpret rates, `increase()` estimates, and percentiles with their time range and sample count; they do not replace route-specific 30-day SLOs. See the [full screenshot guide](docs/observability-dashboard-guide.md) for all 12 captures and details.
 
 A controlled 2.0-second streaming test was recorded by the old middleware as **0.002 s** because it stopped timing at the response headers. Timing through the last byte now records **2.008 s**. This is a correction to the instrument, not a faster response. Chat SLO scope and limitations are in [`docs/SLO.md`](docs/SLO.md); observability findings are in [`docs/OBSERVABILITY_FINDINGS.md`](docs/OBSERVABILITY_FINDINGS.md). The SLO metrics cover real `/chat/stream` traffic, not eval runs, and there is no Alertmanager to page anyone.
+
+## Measured engineering results
+
+These are scoped measurements from committed evaluation data and tests, not a benchmark against other assistants.
+
+### Retrieval ranking: hit@6 is unchanged; the reranker changes order
+
+The no-LLM retrieval evaluation uses six fictional documents for one test user, a separate memo for a second user, and 44 fixed questions (38 answerable). It measures whether a relevant passage appears among the six excerpts supplied to the answer model.
+
+| Setup | Hit@1 | Hit@6 | MRR | p50 retrieval latency |
+|---|---:|---:|---:|---:|
+| Vector search | 27/38 | 35/38 | 0.79 | 0.29 s |
+| Hybrid (vector + BM25) | 28/38 | 35/38 | 0.80 | 0.28 s |
+| Hybrid + ONNX reranker | 31/38 | 35/38 | 0.86 | 1.25 s |
+
+All three setups reach **35/38 (92.1%) at hit@6**. The deployed reranker moves four more relevant passages to rank one than vector-only retrieval, but does not improve top-six reachability; p50 latency also increases. This is evidence about ranking on a small regression set, not generated-answer accuracy or a general RAG benchmark. The full result and negative findings are in [`docs/RAG_FINDINGS.md`](docs/RAG_FINDINGS.md).
+
+The hybrid retriever uses **0.7 vector + 0.3 BM25** weighting. The CPU INT8 ONNX reranker uses the `ms-marco-MiniLM-L-6-v2` model. Hybrid-only retrieval was not measurably better than vector search on this corpus.
+
+### Tenant isolation: zero leaks observed in the fixed fixture
+
+The CI retrieval evaluation checks whether results for one test user include the second user's memo and fails if it detects a cross-user leak. It has detected **zero leaks in this fixture**. That is a useful regression check, not proof of isolation against every user, document, or attack.
+
+### Evaluation integrity: 35% was not an overall score
+
+In one historical 60-case nightly, the provider quota ran out: **21 cases passed, 8 failed, and 31 were ungraded**. The raw 21/60 figure was **35%**; among the 29 cases that actually ran, 21/29 passed (**72.4% of attempted cases**). At **48.3% coverage**, the run could not support an overall pass rate and is now reported as `INCONCLUSIVE`.
+
+Coverage handling is category-aware. A modest loss confined to the deliberately-last expensive tail is reported differently from a severe or spread-out loss like this 31-case run; **not every run below 90% coverage is automatically labelled inconclusive**. See [`docs/EVAL_FINDINGS.md`](docs/EVAL_FINDINGS.md).
+
+A separate retrospective analysis of 13 green nightlies found the judge's **fabrication flag rate** rise from **6.88% to 12.93%** (first-four versus last-four-run means), while pass rate stayed roughly flat (**65.0% to 64.2%**). The nightly gate did not catch that trend; it was found by analyzing the series. The judge has not been validated against human labels, and nightly coverage was incomplete, so this is an instrument warning—not a verified increase in application fabrications. Details and caveats: [`docs/DRIFT_FINDING.md`](docs/DRIFT_FINDING.md).
 
 ## CI/CD and evaluation harness
 
