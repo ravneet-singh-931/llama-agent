@@ -64,6 +64,10 @@ The Next.js chat uses `/chat/stream`. The API resolves an optional signed-in or 
 
 Structural prompt-injection containment is present on both chat paths. The streaming path still lacks the non-blocking detector's audit entry, which is an observability gap rather than the absence of containment. The distinction is documented in [`docs/SECURITY_FINDINGS.md`](docs/SECURITY_FINDINGS.md).
 
+**[Llama Agent — Chat Stream & Guardrail Flow Diagram](https://ravneet-singh-931.github.io/llama-agent/chat-stream.html)**
+
+[![Animated Chat Stream and guardrail flow](docs/screenshots/chat-stream.gif)](https://ravneet-singh-931.github.io/llama-agent/chat-stream.html)
+
 ### 3. Document RAG and corrective checks
 
 Uploads are capped at **10 MB**. When the optimized RAG profile is selected, documents are indexed with owner metadata; queries combine vector and BM25 candidates, use the ONNX cross-encoder when its model is available, and pass up to six labeled excerpts to the answer step. If the optimized profile is disabled or fails during startup, the service can use the simpler keyword-based `SimpleRAG` path; the active path depends on configuration.
