@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Refresh source-bound validation, rendered HTML, and artifact-check receipts.
 
-Set ARCHIFY_CLI to the CLI path if `archify` is not on PATH.
+Pass --archify-cli with the path to Archify's archify.mjs CLI.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
-import os
-import shutil
 # The local Archify CLI runs only as an argument list with shell execution disabled.
 import subprocess  # nosec B404
 import sys
@@ -19,8 +18,7 @@ ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[1]
 PANELS = ROOT / "panels"
 MANIFEST = PANELS / "manifest.json"
-ARCHIFY_VALUE = os.environ.get("ARCHIFY_CLI") or shutil.which("archify")
-ARCHIFY = Path(ARCHIFY_VALUE) if ARCHIFY_VALUE else None
+ARCHIFY: Path | None = None
 
 
 def sha256(path: Path) -> str:
@@ -66,8 +64,13 @@ def run_render(args: list[str]) -> None:
 
 
 def main() -> None:
-    if ARCHIFY is None or not ARCHIFY.is_file():
-        raise SystemExit(f"Archify CLI not found: {ARCHIFY}; set ARCHIFY_CLI to its archify.mjs path")
+    global ARCHIFY
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--archify-cli", required=True, help="path to Archify's archify.mjs CLI")
+    args = parser.parse_args()
+    ARCHIFY = Path(args.archify_cli).expanduser().resolve()
+    if not ARCHIFY.is_file():
+        raise SystemExit(f"Archify CLI not found: {ARCHIFY}")
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     panels = manifest.get("panels", [])
     if len(panels) != 7:
