@@ -86,6 +86,8 @@ Panel names, units, PromQL intent, and caveats were cross-checked against the re
 
 **Visible reading —** The runtime-info label reads: mode simple_fallback; vector store simple_memory; reranker none; CRAG off; hybrid off; semantic cache off; contextual off; and decompose off.
 
+**Session note:** Screenshot #10 was captured during a PaaS boot in `simple_fallback` mode, with CRAG off. Screenshots #11 and #12 are from a separate session using OptimizedRAG with CRAG active; these are different session configurations, not a contradiction.
+
 **Interpretation / caveat —** This is the API’s startup-selected configuration label, not a live health probe or RAG quality score. It does not establish that a vector database is reachable, that retrieval returned relevant chunks, or that the disabled features were needed for a particular answer. Use API scrape health and retrieval outcomes for operational evidence.
 
 ## 11 · CRAG verdicts: one supported decision
