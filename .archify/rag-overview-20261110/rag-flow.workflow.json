@@ -1,0 +1,604 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Llama Agent — Hybrid RAG & Grounding Pipeline",
+    "subtitle": "Hybrid RAG · conditional profiles · bounded grounding",
+    "locale": "en",
+    "output": "docs/rag-flow.html",
+    "animation": "trace",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/ravneet-singh-931/llama-agent",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "85fc07787b3ceb43ab2346d8c183ee1242723116"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "client",
+      "label": "Documents + Chat"
+    },
+    {
+      "id": "api",
+      "label": "FastAPI · owner scope + cache"
+    },
+    {
+      "id": "runtime",
+      "label": "Startup RAG profile + retrieval"
+    },
+    {
+      "id": "simple",
+      "label": "SimpleRAG · default / fallback"
+    },
+    {
+      "id": "answer",
+      "label": "Context · answer + grounding"
+    }
+  ],
+  "phases": [
+    {
+      "id": "intake",
+      "label": "1 · Intake + profile",
+      "nodeIds": [
+        "request",
+        "owner_gate",
+        "runtime_profile"
+      ]
+    },
+    {
+      "id": "answer-path",
+      "label": "2 · Retrieve + respond",
+      "nodeIds": [
+        "simple_path",
+        "optimized_store",
+        "hybrid_retrieval",
+        "context",
+        "draft_answer",
+        "post_draft_checks",
+        "reply"
+      ]
+    }
+  ],
+  "mainPath": [
+    "request",
+    "owner_gate",
+    "runtime_profile",
+    "optimized_store",
+    "hybrid_retrieval",
+    "context",
+    "draft_answer",
+    "post_draft_checks",
+    "reply"
+  ],
+  "nodes": [
+    {
+      "id": "request",
+      "lane": "client",
+      "type": "external",
+      "label": "Document client",
+      "sublabel": "upload / ask",
+      "detail": "The browser uploads with POST /documents/upload and asks document questions through /documents/ask, /chat or /chat/stream. The separate /documents/search route returns raw retrieval rather than a grounded answer.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2602,
+          "end_line": 2603,
+          "label": "Upload endpoint"
+        },
+        {
+          "path": "api.py",
+          "line": 2662,
+          "end_line": 2683,
+          "label": "Document ask endpoint"
+        }
+      ]
+    },
+    {
+      "id": "owner_gate",
+      "lane": "api",
+      "type": "security",
+      "label": "Resolve owner + upload guard",
+      "sublabel": "JWT / guest · 10 MB",
+      "detail": "Optional authentication resolves to a registered UUID or stable per-browser guest identity. Uploads are type/size/name checked, then the sanitized original is written under the owner path before indexing. Document access is owner-scoped. Inventory and usable cache hits can return without fresh retrieval or grounding checks; indexing exceptions return HTTP 500 after the original is saved.",
+      "sources": [
+        {
+          "path": "modules/doc_identity.py",
+          "line": 66,
+          "end_line": 76,
+          "label": "Owner identity"
+        },
+        {
+          "path": "modules/security.py",
+          "line": 26,
+          "end_line": 125,
+          "label": "Upload validation"
+        },
+        {
+          "path": "api.py",
+          "line": 2632,
+          "end_line": 2659,
+          "label": "Write before index + error outcome"
+        }
+      ]
+    },
+    {
+      "id": "runtime_profile",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Startup-selected RAG profile",
+      "sublabel": "USE_OPTIMIZED_RAG",
+      "detail": "USE_OPTIMIZED_RAG=true, 1 or yes attempts OptimizedRAG; false or unset selects SimpleRAG. Optimized initialization failure is logged and falls back to SimpleRAG. A configured remote Chroma failure is not silently redirected to local disk; the selected profile is exported as a bounded runtime gauge.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 548,
+          "end_line": 615,
+          "label": "Startup profile selection"
+        },
+        {
+          "path": "modules/vector_store.py",
+          "line": 418,
+          "end_line": 481,
+          "label": "Vector-store configuration"
+        },
+        {
+          "path": "modules/prometheus_metrics.py",
+          "line": 497,
+          "end_line": 506,
+          "label": "Runtime profile metric"
+        }
+      ]
+    },
+    {
+      "id": "simple_path",
+      "lane": "simple",
+      "type": "backend",
+      "label": "SimpleRAG keyword path",
+      "sublabel": "500-char memory",
+      "detail": "The default when the optimized flag is off or unset, and the logged startup fallback. It stores owner-filtered fixed 500-character chunks in process memory and scores keyword overlap; it has no dense vectors, BM25 or cross-encoder. If no keyword matches but files exist, get_context can include the owner's content up to 8,000 characters.",
+      "sources": [
+        {
+          "path": "modules/rag.py",
+          "line": 135,
+          "end_line": 188,
+          "label": "SimpleRAG indexing"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 222,
+          "end_line": 290,
+          "label": "Chunking + keyword context"
+        },
+        {
+          "path": "api.py",
+          "line": 595,
+          "end_line": 605,
+          "label": "Logged startup fallback"
+        }
+      ]
+    },
+    {
+      "id": "optimized_store",
+      "lane": "runtime",
+      "type": "database",
+      "label": "Optimized index + Chroma",
+      "sublabel": "Chroma · sentence chunks",
+      "detail": "OptimizedRAG uses sentence-boundary chunks and upserts owner/file/chunk metadata to Chroma. RAG_CONTEXTUAL=1 optionally prepends an LLM-generated summary (off by default). Storage is reached through a Railway HTTPS Bearer gateway, a shared internal URL, or local PersistentClient; an unavailable configured remote raises and triggers the startup SimpleRAG fallback.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 621,
+          "end_line": 673,
+          "label": "Sentence chunks + owner metadata"
+        },
+        {
+          "path": "modules/vector_store.py",
+          "line": 418,
+          "end_line": 481,
+          "label": "Remote / local store selection"
+        },
+        {
+          "path": "deploy/paas/railway-chroma-gateway/nginx.conf.template",
+          "line": 16,
+          "end_line": 51,
+          "label": "Private Chroma gateway"
+        }
+      ]
+    },
+    {
+      "id": "hybrid_retrieval",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Hybrid retrieval + rerank",
+      "sublabel": "vector + BM25 · ONNX rerank",
+      "detail": "The optimized query path unions top-(2k) owner-filtered vector candidates with top-k candidates from a process-local BM25 index (refreshed every 300 seconds by default). Scores fuse as 0.7 vector + 0.3 BM25; if BM25 is unavailable, vector-only results continue. There is no minimum relevance cutoff. The CPU INT8 ONNX cross-encoder scores each question/chunk pair and returns top-k. If ONNX cannot load it tries sentence-transformers, then keyword reranking; prediction errors fall back to similarity ordering. Startup reports the backend selected.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 207,
+          "end_line": 250,
+          "label": "BM25 refresh"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 252,
+          "end_line": 341,
+          "label": "Hybrid retrieval + fusion"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 383,
+          "end_line": 552,
+          "label": "ONNX cross-encoder + fallback"
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "lane": "answer",
+      "type": "backend",
+      "label": "Source-labeled evidence",
+      "sublabel": "6 labeled excerpts",
+      "detail": "The answer path ranks retrieved candidates and assembles at most six excerpts labeled with filename and chunk index. If retrieval is empty or errors, it tries rag.get_context; SimpleRAG may fall back to the owner's indexed content (up to 8,000 characters). No usable context takes the no-document path instead of calling Groq. If retrieval and the SimpleRAG fallback produce no usable context, stop before Groq and return a friendly no-upload prompt; an OptimizedRAG no-match can be a no-relevant-documents sentinel.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 392,
+          "end_line": 438,
+          "label": "Context assembly + metrics"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 755,
+          "end_line": 763,
+          "label": "Empty-context handling"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 265,
+          "end_line": 290,
+          "label": "SimpleRAG context fallback"
+        }
+      ]
+    },
+    {
+      "id": "draft_answer",
+      "lane": "answer",
+      "type": "external",
+      "label": "Groq document answer",
+      "sublabel": "Groq · strong → fast",
+      "detail": "The prompt answers only from supplied excerpts and requests exact filename/chunk citations. Eligible strong-tier availability or rate-limit failures retry once on the fast tier. The same answer step handles the single post-retrieval retry; a missing GROQ_API_KEY is rejected as HTTP 503.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 360,
+          "end_line": 381,
+          "label": "Model-tier fallback"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 546,
+          "end_line": 587,
+          "label": "Grounded-answer prompt"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 323,
+          "end_line": 330,
+          "label": "Missing-key response"
+        }
+      ]
+    },
+    {
+      "id": "post_draft_checks",
+      "lane": "answer",
+      "type": "security",
+      "label": "Conditional checks + one retry",
+      "sublabel": "CRAG · citations · retry",
+      "detail": "Two distinct checks, not one: CRAG checks factual support only for the first non-thin OptimizedRAG answer when RAG_CRAG=1; SimpleRAG and disabled checks skip that step. Citation validation then checks filename/chunk membership in the supplied excerpts, not semantic entailment. Unsupported first drafts can trigger one retry; unresolved support or invalid citations remain visible in the final answer. An eligible thin answer skips the CRAG verdict but can trigger one rewrite/re-query. An unsupported first verdict also triggers one bounded retry with the same active RAG profile; the original question is answered from combined context. If still unsupported, keep a visible unverified note. No third search runs.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 456,
+          "end_line": 544,
+          "label": "Retry query + citation checks"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 782,
+          "end_line": 820,
+          "label": "Conditional CRAG + bounded retry"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 1537,
+          "end_line": 1577,
+          "label": "CRAG verdict"
+        }
+      ]
+    },
+    {
+      "id": "reply",
+      "lane": "client",
+      "type": "external",
+      "label": "Answer / visible outcome",
+      "sublabel": "answer / no-doc / notes",
+      "detail": "The caller receives a fresh or cached answer, an inventory listing, a friendly no-upload prompt, or visible citation/unverified notes. Cache hits and inventory listings bypass fresh retrieval and checks. Request errors remain visible as HTTP outcomes. Inventory and usable cache hits bypass fresh retrieval and grounding. Empty context returns the friendly no-upload response without calling Groq.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 689,
+          "end_line": 753,
+          "label": "Inventory + cached outcome"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 755,
+          "end_line": 822,
+          "label": "Answer + visible notes"
+        },
+        {
+          "path": "api.py",
+          "line": 2673,
+          "end_line": 2683,
+          "label": "Ask response"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "request-owner",
+      "from": "request",
+      "to": "owner_gate",
+      "label": "Upload / ask",
+      "role": "main",
+      "variant": "emphasis",
+      "citations": [
+        {
+          "path": "api.py",
+          "line": 2602,
+          "end_line": 2611,
+          "label": "Upload identity"
+        },
+        {
+          "path": "api.py",
+          "line": 2662,
+          "end_line": 2683,
+          "label": "Document ask routes"
+        }
+      ]
+    },
+    {
+      "id": "owner-profile",
+      "from": "owner_gate",
+      "to": "runtime_profile",
+      "label": "Fresh query / index",
+      "role": "main",
+      "variant": "emphasis",
+      "condition": "cache miss",
+      "citations": [
+        {
+          "path": "api.py",
+          "line": 2632,
+          "end_line": 2648,
+          "label": "Write original before indexing"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 713,
+          "end_line": 763,
+          "label": "Cache miss + fresh retrieval"
+        },
+        {
+          "path": "modules/doc_scope.py",
+          "line": 137,
+          "end_line": 200,
+          "label": "Owner-scoped RAG"
+        }
+      ]
+    },
+    {
+      "id": "profile-simple",
+      "from": "runtime_profile",
+      "to": "simple_path",
+      "label": "SimpleRAG",
+      "role": "branch",
+      "condition": "flag off / fallback",
+      "citations": [
+        {
+          "path": "api.py",
+          "line": 548,
+          "end_line": 605,
+          "label": "Default + startup fallback"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 135,
+          "end_line": 188,
+          "label": "SimpleRAG path"
+        }
+      ]
+    },
+    {
+      "id": "profile-optimized",
+      "from": "runtime_profile",
+      "to": "optimized_store",
+      "label": "OptimizedRAG",
+      "role": "main",
+      "variant": "emphasis",
+      "condition": "flag on",
+      "citations": [
+        {
+          "path": "api.py",
+          "line": 559,
+          "end_line": 580,
+          "label": "Optimized profile startup"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 621,
+          "end_line": 668,
+          "label": "Optimized index"
+        }
+      ]
+    },
+    {
+      "id": "optimized-hybrid",
+      "from": "optimized_store",
+      "to": "hybrid_retrieval",
+      "label": "Vector + BM25",
+      "role": "main",
+      "variant": "emphasis",
+      "condition": "optimized profile",
+      "citations": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 252,
+          "end_line": 341,
+          "label": "Hybrid query + fusion"
+        },
+        {
+          "path": "modules/vector_store.py",
+          "line": 418,
+          "end_line": 481,
+          "label": "Configured Chroma"
+        }
+      ]
+    },
+    {
+      "id": "simple-context",
+      "from": "simple_path",
+      "to": "context",
+      "label": "Keyword / memory context",
+      "role": "branch",
+      "citations": [
+        {
+          "path": "modules/rag.py",
+          "line": 237,
+          "end_line": 290,
+          "label": "Keyword search + context"
+        }
+      ]
+    },
+    {
+      "id": "context-answer",
+      "from": "context",
+      "to": "draft_answer",
+      "label": "Question + excerpts",
+      "role": "main",
+      "variant": "emphasis",
+      "condition": "context available",
+      "citations": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 392,
+          "end_line": 438,
+          "label": "Assemble evidence"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 546,
+          "end_line": 587,
+          "label": "Grounded answer prompt"
+        }
+      ]
+    },
+    {
+      "id": "draft-checks",
+      "from": "draft_answer",
+      "to": "post_draft_checks",
+      "label": "Draft → checks",
+      "role": "main",
+      "variant": "emphasis",
+      "condition": "CRAG when eligible",
+      "citations": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 782,
+          "end_line": 820,
+          "label": "Draft checks + retry branch"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 498,
+          "end_line": 544,
+          "label": "Citation membership"
+        }
+      ]
+    },
+    {
+      "id": "checks-reply",
+      "from": "post_draft_checks",
+      "to": "reply",
+      "label": "Final answer",
+      "role": "main",
+      "variant": "emphasis",
+      "citations": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 498,
+          "end_line": 544,
+          "label": "Citation result"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 814,
+          "end_line": 822,
+          "label": "Final answer + unverified note"
+        }
+      ]
+    },
+    {
+      "id": "hybrid-context",
+      "from": "hybrid_retrieval",
+      "to": "context",
+      "label": "top-k reranked chunks",
+      "role": "main",
+      "variant": "emphasis",
+      "citations": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 392,
+          "end_line": 438,
+          "label": "Select answer context"
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Runtime + storage boundaries",
+      "items": [
+        "USE_OPTIMIZED_RAG enables Chroma, BM25 and cross-encoder retrieval; false/unset or optimized initialization failure selects in-memory SimpleRAG.",
+        "Configured remote Chroma failure does not silently fall back to local disk; Render originals are ephemeral, and Railway persistence holds chunks only when the optimized/shared store is active.",
+        "Chroma defaults to ONNX MiniLM-L6-v2; contextual summaries are opt-in with RAG_CONTEXTUAL=1."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Answer integrity + cache",
+      "items": [
+        "There is no minimum retrieval cutoff; the semantic answer cache requires cosine distance ≤0.05, matching number tokens and the current answer version.",
+        "CRAG checks eligible non-thin OptimizedRAG drafts; citation validation checks file/chunk membership, not semantic entailment.",
+        "Thin or unsupported answers get one re-query. Empty context skips Groq and returns a friendly upload prompt."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Signals + operational edge cases",
+      "items": [
+        "Prometheus records retrieval, cache, CRAG, citation, runtime-profile, latency and context-chunk metrics with bounded labels.",
+        "Phoenix receives FastAPI and instrumented LLM OpenTelemetry spans when reachable, not a distinct span for every retrieval substage.",
+        "The sanitized original is written before indexing; an indexing exception can return HTTP 500 after the upload is already saved."
+      ]
+    }
+  ]
+}
