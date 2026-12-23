@@ -84,6 +84,34 @@ Phoenix receives OpenTelemetry traces for chat requests and model calls. A trace
 
 The Compose dashboard defines **27 non-row panels**. Each of the two optional PaaS dashboards defines **31 non-row panels**; these are separate dashboard files, not one 27-panel Grafana Cloud dashboard. Definitions: [Compose dashboard](config/grafana/dashboards/llama-agent.json) · [PaaS API & LLMOps dashboard](deploy/paas/grafana-dashboard.json) · [PaaS showcase dashboard](deploy/paas/grafana-dashboard-showcase.json) · [Prometheus alert rules](config/prometheus/alerts.yml).
 
+### Selected Grafana views
+
+#### 1. API health and request overview
+
+![Grafana API health, chat latency, Redis hit rate, and endpoint traffic](docs/screenshots/observability/01-api-health-and-request-baseline.jpg)
+
+This snapshot combines scrape status, application traffic, 5xx rate, chat p90, time to first answer text (TTFT) p90, Redis hit rate, and endpoint activity. At capture: **0.063 application requests/s**, **0.000 5xx responses/s**, **950 ms chat p90**, **450 ms TTFT p90**, and **74.4% Redis hit rate**.
+
+**Limit:** `UP` confirms the API metrics target was scraped, not that dependencies are healthy. The zero 5xx reading is a selected-window rate, and the query can fall back to zero when its series is absent; check scrape health before interpreting it.
+
+#### 2. LLM spend, token use, and process memory
+
+![Grafana panels for cumulative model spend, process resident memory, and input/output token counts](docs/screenshots/observability/06-estimated-llm-spend-process-memory-and-tokens.jpg)
+
+The capture shows about **$0.0226 estimated cumulative spend**, roughly **13K input / 1K output tokens** in the selected range, and **210 MiB process resident memory** at the last point.
+
+**Limit:** spend is a price-based estimate, token counts cover the selected range (not token-guard enforcement), and resident memory is process RSS rather than total container use. These readings do not establish a complete memory budget or billing total.
+
+#### 3. Document Q&A and RAG retrieval
+
+![Grafana panels for document Q&A responses, retrieval outcomes, cache lookups, retrieval latency, and chunks in context](docs/screenshots/observability/07-document-q-a-traffic-and-retrieval-behavior.jpg)
+
+This view covers Document Q&A HTTP responses, retrieval and cache outcomes, retrieval latency, and the number of chunks placed in answer context. In this capture, the HTTP 200 count is about 6.1; retrieval shows both empty and hit outcomes, with p50/p95 retrieval latency of 5/9.5 ms and p50/p95 context size of 6.5/7.9 chunks.
+
+**Limit:** this is a low-volume snapshot. HTTP 200 does not prove answer quality, a retrieval hit only means an excerpt entered the context (not that it was relevant), and percentiles are unstable with few samples.
+
+> **Reading note:** These are point-in-time captures, not service guarantees. Interpret rates, `increase()` estimates, and percentiles with their time range and sample count; they do not replace route-specific 30-day SLOs. See the [full screenshot guide](docs/observability-dashboard-guide.md) for all 12 captures and details.
+
 A controlled 2.0-second streaming test was recorded by the old middleware as **0.002 s** because it stopped timing at the response headers. Timing through the last byte now records **2.008 s**. This is a correction to the instrument, not a faster response. Chat SLO scope and limitations are in [`docs/SLO.md`](docs/SLO.md); observability findings are in [`docs/OBSERVABILITY_FINDINGS.md`](docs/OBSERVABILITY_FINDINGS.md). The SLO metrics cover real `/chat/stream` traffic, not eval runs, and there is no Alertmanager to page anyone.
 
 ## CI/CD and evaluation harness
