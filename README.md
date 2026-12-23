@@ -1,65 +1,97 @@
 # Llama Agent
 
-[![CI](https://github.com/ravneet-singh-931/llama-agent/actions/workflows/main.yml/badge.svg)](https://github.com/ravneet-singh-931/llama-agent/actions/workflows/main.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009639.svg)](https://fastapi.tiangolo.com/)
-[![Next.js](https://img.shields.io/badge/Next.js-16+-000000.svg)](https://nextjs.org/)
+**A multi-agent assistant with document RAG, quota-aware guardrails, and an evaluation harness that can say `INCONCLUSIVE`.**
 
-**A multi-agent assistant with document RAG, explicit guardrails, and an evaluation harness that can say `INCONCLUSIVE`.**
+Built for engineers who want to inspect how an answer was routed, what retrieval measured, and where a dashboard or score stops being evidence.
 
-Llama Agent combines a FastAPI service and Next.js 16 UI with five specialist roles—research, coding, writing, planning, and analysis—plus an `@team` orchestrator. It includes hybrid document retrieval with an ONNX reranker, an optional MCP/SSE integration, shared token-budget controls, and an observability stack. The project is designed to show both what its measurements support and where they stop.
+**Stack:** Next.js 16, FastAPI, Python 3.11+ · **License:** MIT
 
-**Explore the system:** [Optional hosted topology](https://ravneet-singh-931.github.io/llama-agent/diagram.html) · [Chat and guardrail flow](https://ravneet-singh-931.github.io/llama-agent/chat-stream.html) · [Seven-panel RAG walkthrough](https://ravneet-singh-931.github.io/llama-agent/ragflow.html) · [RAG pipeline overview](https://ravneet-singh-931.github.io/llama-agent/rag-flow.html) · [Architecture notes](ARCHITECTURE.md)
+**Interactive maps:** [Optional hosted topology](https://ravneet-singh-931.github.io/llama-agent/diagram.html) · [/chat/stream request and guardrail flow](https://ravneet-singh-931.github.io/llama-agent/chat-stream.html) · [Seven-panel RAG walkthrough](https://ravneet-singh-931.github.io/llama-agent/ragflow.html) · [RAG pipeline overview](https://ravneet-singh-931.github.io/llama-agent/rag-flow.html)
 
-## What it includes
+The topology map describes the optional split-platform deployment; it is an architecture diagram, not a live health view. Docker Compose is the default local setup.
 
-- **Specialist agents:** five focused roles, addressed directly or coordinated by `@team`.
-- **Document RAG:** vector and BM25 retrieval, an INT8 ONNX cross-encoder reranker, and a Corrective-RAG verification path. Answers can include source references; a citation is not proof that the cited text entails the claim.
-- **LLM guardrails:** shared token tracking, context compaction, rate-aware routing, waits, and retries for provider limits.
-- **MCP tools:** an MCP server exposes agent tools over SSE; deployment and access boundaries are described in the architecture and PaaS notes.
-- **Observability:** OpenTelemetry traces in Phoenix and Prometheus/Grafana metrics for requests, agents, tokens, guard actions, and spend.
+## What the system includes
 
-## Measurements, with their scope
+- **Five specialist roles** — research, coding, writing, planning, and analysis — coordinated directly or through the `@team` DAG orchestrator.
+- **Document RAG** — owner-scoped retrieval, vector/BM25 hybrid search, a CPU INT8 ONNX cross-encoder, and a conditional Corrective-RAG support check.
+- **Quota-aware model calls** — context compaction, rate-aware routing, waits, and retries. A shared Redis token window is used when Redis is configured, with a local fallback; provider limits vary by model and account.
+- **MCP integration** — an MCP server can expose agent tools over SSE. Its access boundary differs between the authenticated API route and the raw server endpoint; see the deployment and security notes.
+- **LLMOps** — OpenTelemetry traces in Phoenix and Prometheus/Grafana metrics for chat, agents, token use, guard actions, retrieval, and spend.
 
-These are engineering measurements, not a claim that the system has been benchmarked against other assistants.
+## Measured engineering results
 
-### Retrieval: better rank, not more passages found
+These are scoped measurements from committed evaluation data and tests, not a benchmark against other assistants.
 
-The no-LLM retrieval eval uses a fixed corpus of six documents and 44 questions, of which 38 are answerable. It measures whether the relevant passage is among the six excerpts passed to the answer model.
+### Retrieval ranking: hit@6 is unchanged; the reranker changes order
 
-| Setup | Relevant passage at rank 1 | In top 6 | MRR | p50 retrieval latency |
+The no-LLM retrieval evaluation uses six fictional documents for one test user, a separate memo for a second user, and 44 fixed questions (38 answerable). It measures whether a relevant passage appears among the six excerpts supplied to the answer model.
+
+| Setup | Hit@1 | Hit@6 | MRR | p50 retrieval latency |
 |---|---:|---:|---:|---:|
 | Vector search | 27/38 | 35/38 | 0.79 | 0.29 s |
-| Hybrid + ONNX reranker (deployed) | 31/38 | 35/38 | 0.86 | 1.25 s |
+| Hybrid (vector + BM25) | 28/38 | 35/38 | 0.80 | 0.28 s |
+| Hybrid + ONNX reranker | 31/38 | 35/38 | 0.86 | 1.25 s |
 
-On this small set, reranking moved four more relevant passages to the top position. It did **not** change top-six reachability, and the measured p50 latency increased. This is a ranking result—not evidence of improved generated-answer accuracy. The full comparison, including hybrid-only results and limitations, is in [`docs/RAG_FINDINGS.md`](docs/RAG_FINDINGS.md).
+All three setups reach **35/38 (92.1%) at hit@6**. The deployed reranker moves four more relevant passages to rank one than vector-only retrieval, but does not improve top-six reachability; p50 latency also increases. This is evidence about ranking on a small regression set, not generated-answer accuracy or a general RAG benchmark. The full result and negative findings are in [`docs/RAG_FINDINGS.md`](docs/RAG_FINDINGS.md).
 
-### Evaluation: a low-coverage run is not a score
+The hybrid retriever uses **0.7 vector + 0.3 BM25** weighting. The CPU INT8 ONNX reranker uses the `ms-marco-MiniLM-L-6-v2` model. Hybrid-only retrieval was not measurably better than vector search on this corpus.
 
-One historical 60-case nightly reported **35%** because 31 cases were ungraded after the provider quota ran out. Of the 29 cases that ran, 21 passed (**72.4% of attempted cases**); the other eight failed. With only **48.3% coverage**, that run could not support an overall pass rate and is now marked `INCONCLUSIVE`. Coverage handling is category-aware: a modest loss confined to the deliberately-last tail is reported differently from a severe or spread-out loss like this one. This is a lesson about the evaluator, not a current quality score. See [`docs/EVAL_FINDINGS.md`](docs/EVAL_FINDINGS.md).
+### Tenant isolation: zero leaks observed in the fixed fixture
 
-### Streaming latency: the timer now covers the answer
+The CI retrieval evaluation checks whether results for one test user include the second user's memo and fails if it detects a cross-user leak. It has detected **zero leaks in this fixture**. That is a useful regression check, not proof of isolation against every user, document, or attack.
 
-A controlled 2.0-second stream was recorded by the old middleware as **0.002 s** because timing stopped at the response headers. Timing through the last byte records **2.008 s**. This is a correction to the measurement, not a faster response. The route SLOs and their scope are in [`docs/SLO.md`](docs/SLO.md).
+### Evaluation integrity: 35% was not an overall score
 
-## LLMOps & observability
+In one historical 60-case nightly, the provider quota ran out: **21 cases passed, 8 failed, and 31 were ungraded**. The raw 21/60 figure was **35%**; among the 29 cases that actually ran, 21/29 passed (**72.4% of attempted cases**). At **48.3% coverage**, the run could not support an overall pass rate and is now reported as `INCONCLUSIVE`.
 
-The saved Grafana capture below shows token throughput, guard actions, and estimated spend. It is a screenshot of selected panels, **not a live dashboard or a performance benchmark**.
+Coverage handling is category-aware. A modest loss confined to the deliberately-last expensive tail is reported differently from a severe or spread-out loss like this 31-case run; **not every run below 90% coverage is automatically labelled inconclusive**. See [`docs/EVAL_FINDINGS.md`](docs/EVAL_FINDINGS.md).
 
-![Grafana dashboard capture showing LLM input tokens per minute, guard actions, and estimated spend](docs/screenshots/grafana-llmops.png)
+A separate retrospective analysis of 13 green nightlies found the judge's **fabrication flag rate** rise from **6.88% to 12.93%** (first-four versus last-four-run means), while pass rate stayed roughly flat (**65.0% to 64.2%**). The nightly gate did not catch that trend; it was found by analyzing the series. The judge has not been validated against human labels, and nightly coverage was incomplete, so this is an instrument warning—not a verified increase in application fabrications. Details and caveats: [`docs/DRIFT_FINDING.md`](docs/DRIFT_FINDING.md).
 
-[See the agent latency and failure-rate panels](docs/screenshots/grafana-agents.png).
+## Architecture and execution flows
 
-The Phoenix image is one captured `/chat/stream` trace. The selected `GroqLLM.chat` span includes a tool call and provider-reported token usage; it illustrates trace structure, not an end-to-end RAG benchmark.
+### 1. Optional hosted topology
 
-![Phoenix trace showing a POST /chat/stream span tree and a GroqLLM.chat span](docs/screenshots/phoenix-llm-span.png)
+The split-platform recipe places the Next.js frontend on Vercel; FastAPI, the MCP server, and Phoenix on Render; ChromaDB behind an auth gateway on Railway; PostgreSQL on Neon; Redis on Upstash; and managed Prometheus/Grafana/Loki on Grafana Cloud. This is an **optional deployment recipe**, not a statement that every service is currently live or healthy. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`deploy/paas/README.md`](deploy/paas/README.md).
 
-The checked-in **Compose dashboard definition has 27 panels**; the optional PaaS dashboard is a separate definition with a different panel set. The screenshots show only selected views. See the [Compose dashboard JSON](config/grafana/dashboards/llama-agent.json), [PaaS dashboard JSON](deploy/paas/grafana-dashboard.json), [`docs/SLO.md`](docs/SLO.md), and [`docs/OBSERVABILITY_FINDINGS.md`](docs/OBSERVABILITY_FINDINGS.md) for definitions, alert behavior, and measurement limits. The chat SLO metrics cover real `/chat/stream` traffic, not eval runs; alerts are visible in Prometheus/Grafana, but there is no Alertmanager to page anyone.
+### 2. `/chat/stream` and the guardrail path
+
+The Next.js chat uses `/chat/stream`. The API resolves an optional signed-in or guest identity, applies configured token-budget and rate-limit controls, selects the general, specialist, or `@team` path, runs tools as needed, and streams the answer with output-side PII redaction. The separate `POST /mcp/tools` path requires a signed-in caller before connecting to the MCP server over SSE. In the optional PaaS recipe, the raw MCP SSE endpoint itself is public and unauthenticated; do not treat that endpoint as protected by the UI login.
+
+Structural prompt-injection containment is present on both chat paths. The streaming path still lacks the non-blocking detector's audit entry, which is an observability gap rather than the absence of containment. The distinction is documented in [`docs/SECURITY_FINDINGS.md`](docs/SECURITY_FINDINGS.md).
+
+### 3. Document RAG and corrective checks
+
+Uploads are capped at **10 MB**. When the optimized RAG profile is selected, documents are indexed with owner metadata; queries combine vector and BM25 candidates, use the ONNX cross-encoder when its model is available, and pass up to six labeled excerpts to the answer step. If the optimized profile is disabled or fails during startup, the service can use the simpler keyword-based `SimpleRAG` path; the active path depends on configuration.
+
+Corrective-RAG is conditional: on eligible optimized-RAG answers, the support checker can trigger **one bounded retry**. If support remains uncertain, the answer carries an unverified note rather than claiming a successful correction. Citation validation checks whether the referenced file and chunk appeared in the supplied excerpts; it does **not** establish that the cited text entails the claim. See the [RAG walkthrough](https://ravneet-singh-931.github.io/llama-agent/ragflow.html) and [`docs/SECURITY_FINDINGS.md`](docs/SECURITY_FINDINGS.md).
+
+## LLMOps and observability
+
+Phoenix receives OpenTelemetry traces for chat requests and model calls. A trace can include prompt and completion attributes, so treat trace data as sensitive. Grafana dashboards expose time-windowed views of token throughput, guard actions, estimated spend, agent latency and outcomes, chat SLOs, and RAG telemetry; the panels are signals to inspect, not guarantees of service quality.
+
+The Compose dashboard defines **27 non-row panels**. Each of the two optional PaaS dashboards defines **31 non-row panels**; these are separate dashboard files, not one 27-panel Grafana Cloud dashboard. Definitions: [Compose dashboard](config/grafana/dashboards/llama-agent.json) · [PaaS API & LLMOps dashboard](deploy/paas/grafana-dashboard.json) · [PaaS showcase dashboard](deploy/paas/grafana-dashboard-showcase.json) · [Prometheus alert rules](config/prometheus/alerts.yml).
+
+A controlled 2.0-second streaming test was recorded by the old middleware as **0.002 s** because it stopped timing at the response headers. Timing through the last byte now records **2.008 s**. This is a correction to the instrument, not a faster response. Chat SLO scope and limitations are in [`docs/SLO.md`](docs/SLO.md); observability findings are in [`docs/OBSERVABILITY_FINDINGS.md`](docs/OBSERVABILITY_FINDINGS.md). The SLO metrics cover real `/chat/stream` traffic, not eval runs, and there is no Alertmanager to page anyone.
+
+## CI/CD and evaluation harness
+
+The PR/push workflow and the scheduled nightly workflow are separate:
+
+| Check | When | What it covers |
+|---|---|---|
+| Unit/integration and frontend checks | PR/push workflow | Python pytest (MCP-marked tests excluded; 85% coverage floor), frontend typecheck/lint/build, code-quality and security/secret scans; frontend npm audit is non-gating |
+| Offline evaluation gate | Every PR | 53 routing decisions and 18 check fixtures; no model key required |
+| RAG retrieval gate | Every PR | Fixed-corpus ranking thresholds and the cross-user leak check; no LLM judge |
+| Agent evaluation | Scheduled nightly | 60 cases with rule checks, tool-use checks, and an LLM judge against a live provider |
+
+An unbudgeted 60-case run was measured at about **314,330 input tokens**, above the measured Groq free-tier limit of **200,000 input tokens per day for the fast model**. The current eval runner applies a per-case budget and preflights the selected run (the nightly workflow estimates about **195,500 tokens** for a full run); a depleted provider quota can still refuse or interrupt work. These are provider and evaluation-run limits, not an application-enforced daily cap. Coverage output names absent and partial categories: a loss confined to the deliberately-last expensive tail is reported differently from severe or distributed missing coverage, which can be `INCONCLUSIVE`.
+
+Container publishing and deployment jobs are conditional; a green PR does not by itself mean a new image was deployed. See [the main workflow](.github/workflows/main.yml), [nightly workflow](.github/workflows/nightly-evals.yml), [`evals/README.md`](evals/README.md), and [`docs/COMMANDS.md`](docs/COMMANDS.md).
 
 ## Run locally
 
-**Requirements:** Docker with Compose v2, about 6 GB of free disk, and a [Groq API key](https://console.groq.com/keys).
+**Requirements:** Docker with Compose v2 and a [Groq API key](https://console.groq.com/keys) for model responses.
 
 ```bash
 git clone https://github.com/ravneet-singh-931/llama-agent
@@ -72,57 +104,45 @@ python -c "import secrets; print(secrets.token_hex(16))" > secrets/grafana_admin
 docker compose up -d --build
 ```
 
-Open **http://localhost:3001**, register, upload a document, and ask a question. The first API start downloads and warms the reranker, so it takes longer; follow progress with `docker compose logs -f api`.
+Open **http://localhost:3001**, register, upload a document, and ask a question. The Docker image downloads the pinned reranker model during build; the API loads and warms it at startup. Follow progress with `docker compose logs -f api`.
 
-Docker Compose is the default, complete local setup. An optional split-platform deployment is documented in [`deploy/paas/README.md`](deploy/paas/README.md); it has different persistence, cold-start, and access-control trade-offs and should not be read as a production-readiness claim.
+## Deployment modes and repository map
 
-## Checks and evaluations
+- **Docker Compose:** the complete local stack, including the API, frontend, MCP server, ChromaDB, PostgreSQL, Redis, Prometheus, Grafana, Loki/Promtail, and Phoenix.
+- **Optional PaaS:** the split-platform guide has free-tier cold starts, ephemeral original uploads on Render, possible Railway storage charges, and a public unauthenticated raw MCP SSE endpoint. Treat it as a constrained demo recipe, not a production-readiness guarantee.
+- **Kubernetes:** manifests remain in the repo; CI deployment jobs are opt-in behind `ENABLE_DEPLOY` and do not run on an ordinary green PR. The PaaS setup uses managed Grafana Cloud/log shipping rather than the Compose Loki/Promtail services.
 
-```bash
-# Unit and integration tests (external MCP tests excluded)
-pytest tests/ -q -m "not mcp"
-
-# Fast, offline routing and check fixtures
-python -m evals.gate
-
-# Retrieval gate used by CI (no LLM calls; model artifacts may need downloading)
-python -m evals.rag_eval retrieval \
-  --min-hit6 0.89 --min-hit1 0.75 --min-mrr 0.82 \
-  --require-reranker
-```
-
-| Check | When | What it establishes |
-|---|---|---|
-| Offline gate | Every PR | 53 routing decisions and 18 check fixtures; runs without an API key |
-| RAG retrieval eval | Every PR | Ranking on the committed sample corpus and a cross-user leak check; no LLM judge |
-| 60-case agent eval | Nightly | Answers, rule checks, tool use, and an LLM judge; depends on provider quota and can be inconclusive |
-
-The RAG leak check currently finds **zero cross-user leaks in its fixed test fixture**. That is a useful regression guard, not a penetration test or a universal guarantee. For the dataset, run modes, and reproducibility details, see [`evals/README.md`](evals/README.md) and [`docs/COMMANDS.md`](docs/COMMANDS.md).
-
-## Known boundaries
-
-- **The LLM judge has not been validated against human labels.** A `fabrication_rate` is the judge's flag rate, not a verified fabrication rate. The 13-night drift analysis and its caveats are in [`docs/DRIFT_FINDING.md`](docs/DRIFT_FINDING.md).
-- **The RAG set is small and fixed.** Use it as a regression signal for this pipeline, not a comparative benchmark. Retrieval scores do not establish answer quality.
-- **Citations are pointers, not entailment checks.** The system can check whether a source is named; it does not prove that the source supports every claim. See [`docs/SECURITY_FINDINGS.md`](docs/SECURITY_FINDINGS.md).
-- **SLO and alerting scope is limited.** The chat SLOs cover `/chat/stream`; eval runs are not included, and alerts are not paged because Alertmanager is not configured. See [`docs/SLO.md`](docs/SLO.md).
-- **Some areas remain explicitly incomplete:** migrations have been verified on SQLite, not PostgreSQL; the frontend has no behavior tests across its 34 `.tsx` files; Kubernetes manifests exist, but the deploy path is parked. The evidence and decisions are documented in [`docs/ROADMAP.md`](docs/ROADMAP.md) and [`docs/CLOUD_HARDENING.md`](docs/CLOUD_HARDENING.md).
-
-## Further reading
-
-| Topic | Start here |
+| Path | Role |
 |---|---|
-| Case studies and evidence | [`docs/CASE_STUDIES.md`](docs/CASE_STUDIES.md), [`docs/BUGS_FOUND.md`](docs/BUGS_FOUND.md) |
-| Evaluation design and findings | [`evals/README.md`](evals/README.md), [`docs/EVAL_FINDINGS.md`](docs/EVAL_FINDINGS.md) |
-| Retrieval and reranking | [`docs/RAG_FINDINGS.md`](docs/RAG_FINDINGS.md) |
-| Tracing, metrics, and alerts | [`docs/OBSERVABILITY_FINDINGS.md`](docs/OBSERVABILITY_FINDINGS.md), [`docs/SLO.md`](docs/SLO.md) |
+| `api.py` | FastAPI routes, authentication, chat, document and health endpoints |
+| `multi_agent.py` | Specialist agents and `@team` orchestration |
+| `modules/` | RAG, model/provider guard, storage, security, telemetry and shared services |
+| `frontend/` | Next.js chat UI |
+| `evals/` | Offline gate, RAG retrieval checks, 60-case agent eval and recordings tooling |
+| `config/` | Compose Prometheus/Grafana/Loki configuration and dashboards |
+| `k8s/` | Kubernetes manifests; deployment is parked |
+
+## Known limits and further reading
+
+- The LLM judge has not been validated against human labels; judge quality and fabrication fields are instrument readings, not ground truth.
+- The RAG corpus is small and fixed; retrieval metrics are regression signals, not external benchmark scores. Citation membership is not semantic entailment.
+- The cross-user leak result applies to the committed test fixture, not every possible tenant, document, or attack.
+- SLOs apply to `/chat/stream` user traffic; eval subprocesses do not emit those observations, and alerts are not paged.
+- Database migrations have been verified on SQLite, not PostgreSQL. The frontend has no behavior tests across its 34 `.tsx` files.
+
+| Topic | Source |
+|---|---|
+| Longer case studies and the evidence map | [`docs/CASE_STUDIES.md`](docs/CASE_STUDIES.md), [`docs/README.md`](docs/README.md) |
+| Retrieval, reranking, caching and RAG limits | [`docs/RAG_FINDINGS.md`](docs/RAG_FINDINGS.md) |
+| Eval design, coverage and judge findings | [`evals/README.md`](evals/README.md), [`docs/EVAL_FINDINGS.md`](docs/EVAL_FINDINGS.md), [`docs/DRIFT_FINDING.md`](docs/DRIFT_FINDING.md) |
+| Observability, SLOs and alert limits | [`docs/OBSERVABILITY_FINDINGS.md`](docs/OBSERVABILITY_FINDINGS.md), [`docs/SLO.md`](docs/SLO.md) |
 | Security and tenant boundaries | [`docs/SECURITY_FINDINGS.md`](docs/SECURITY_FINDINGS.md) |
-| Architecture and request path | [`ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/REQUEST_FLOW.md`](docs/REQUEST_FLOW.md) |
-| AI assistance and verification | [`HOW_BUILT.md`](HOW_BUILT.md) |
-| Documentation index | [`docs/README.md`](docs/README.md) |
+| Optional PaaS setup and trade-offs | [`deploy/paas/README.md`](deploy/paas/README.md) |
+| AI assistance and verification approach | [`HOW_BUILT.md`](HOW_BUILT.md) |
 
 ## Contributing
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md). Run the relevant tests for your change, and include the command and scope whenever you add a measurement.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md). For every new measurement, include the command, dataset or traffic scope, and the limitation that determines what it does not prove.
 
 ## License
 
