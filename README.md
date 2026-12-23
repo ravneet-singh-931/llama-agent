@@ -56,7 +56,7 @@ The split-platform recipe places the Next.js frontend on Vercel; FastAPI, the MC
 
 **[Llama Agent — Live Hosted Topology Diagram](https://ravneet-singh-931.github.io/llama-agent/diagram.html)**
 
-![Animated live hosted topology diagram](docs/screenshots/live-topology.gif)
+[![Animated live hosted topology diagram](docs/screenshots/live-topology.gif)](https://ravneet-singh-931.github.io/llama-agent/diagram.html)
 
 ### 2. `/chat/stream` and the guardrail path
 
@@ -72,7 +72,7 @@ Corrective-RAG is conditional: on eligible optimized-RAG answers, the support ch
 
 **[Llama Agent — Hybrid RAG & Grounding Pipeline Diagram](https://ravneet-singh-931.github.io/llama-agent/rag-flow.html)**
 
-![Animated Hybrid RAG and grounding pipeline](docs/screenshots/rag-flow.gif)
+[![Animated Hybrid RAG and grounding pipeline](docs/screenshots/rag-flow.gif)](https://ravneet-singh-931.github.io/llama-agent/rag-flow.html)
 
 ## LLMOps and observability
 
