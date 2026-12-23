@@ -44,6 +44,11 @@ Uploads are capped at **10 MB**. When the optimized RAG profile is selected, doc
 
 Corrective-RAG is conditional: on eligible optimized-RAG answers, the support checker can trigger **one bounded retry**. If support remains uncertain, the answer carries an unverified note rather than claiming a successful correction. Citation validation checks whether the referenced file and chunk appeared in the supplied excerpts; it does **not** establish that the cited text entails the claim. See the [RAG walkthrough](https://ravneet-singh-931.github.io/llama-agent/ragflow.html) and [`docs/SECURITY_FINDINGS.md`](docs/SECURITY_FINDINGS.md).
 
+**Across seven source-audited views, the walkthrough covers:**
+- **Intake and storage:** owner-scoped uploads and LRU-cache intake, startup selection between `OptimizedRAG` and `SimpleRAG`, and owner-scoped ChromaDB writes through the Railway Gateway on the optional PaaS path.
+- **Retrieval and grounding:** on the optimized path, `0.7` vector + `0.3` BM25 fusion, INT8 ONNX reranking, up to six excerpts, and one bounded Corrective-RAG retry for eligible answers; citation checks verify file/chunk membership, not semantic support.
+- **Operations:** example HTTP `400`/`500`/`503` failure paths, Phoenix OpenTelemetry spans, Prometheus metrics, and Neon chat-history persistence on the optional PaaS path.
+
 **[Llama Agent — Hybrid RAG & Grounding Pipeline Diagram](https://ravneet-singh-931.github.io/llama-agent/rag-flow.html)**
 
 [![Animated Hybrid RAG and grounding pipeline](docs/screenshots/rag-flow.gif)](https://ravneet-singh-931.github.io/llama-agent/rag-flow.html)
