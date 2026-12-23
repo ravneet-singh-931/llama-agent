@@ -104,10 +104,36 @@ Panel names, units, PromQL intent, and caveats were cross-checked against the re
 
 **Interpretation / caveat —** These are separate event counters, not a paired sample proving that two answers were correct: CRAG records a verifier decision, while citation validity checks source references. Fractional increase() values are estimates, and the sample is very small. “Supported” and “valid citation” should not be presented as semantic grounding or answer accuracy.
 
+## Phoenix trace examples
+
+Phoenix traces show the execution path for an individual request. Grafana Screenshot 12 shows CRAG and citation-check counts aggregated over a selected time range; the two views complement one another, but are not automatically correlated trace-to-metric evidence.
+
+### `@team` chat trace — one `/chat/stream` request
+
+![Phoenix trace of one multi-step chat request with LLM and web-search spans](screenshots/observability/phoenix-team-chat-trace.jpg)
+
+This 45.2-second request trace shows five `GroqLLM.chat` spans and two `tool.web_search` calls. The selected Qwen span reports 1,896 tokens; that is the count for one span, not the total for the request. Agent-run spans are instrumented and can be inspected when emitted, but this image shows the parent team request and its child activity—not an agent-by-agent latency comparison.
+
+**Limit:** The trace root displays **Status: Unset**, while the selected LLM child span is **OK**. The root therefore does not explicitly record an end-to-end success outcome. Treat this as one example, not a latency distribution or a production guarantee.
+
+### Document Q&A trace — one `POST /documents/ask` request
+
+![Phoenix trace of a Document Q&A request with two LLM-call spans and collapsed input/output panels](screenshots/observability/phoenix-document-qa-trace.jpg)
+
+This 25.4-second request shows two `GroqLLM.chat` spans with 1,816 and 1,963 tokens displayed. The selected second span is `openai/gpt-oss-20b` at 601 ms. The screenshot shows two model-call spans; their names alone do not establish which one generated the answer and which one performed verification.
+
+**Limit:** The trace root also displays **Status: Unset**, although the selected child span is **OK**. The LLM Input/Output panels are collapsed only in the screenshot; payloads may still be stored in Phoenix. Collapsing is not redaction—use synthetic or scrubbed traces and treat trace data as sensitive.
+
+### How the RAG trace complements Grafana Screenshot 12
+
+The [Grafana CRAG verdicts and citation-check panel](screenshots/observability/12-crag-verdicts-beside-citation-check-outcomes.jpg) supplies the aggregate view: its selected range shows about 2 supported verdicts and 2.1 valid citation checks. Phoenix shows the path of one request; Grafana shows counts across the selected window. Read them together as execution detail plus aggregate context—not as proof that the particular trace produced the displayed counter increments. No trace ID or exemplar is shown to link the two.
+
+**Limit:** These panels use `increase()` over a range; Prometheus extrapolation can produce fractional estimates such as 2.1, not literal fractional events. The sample is small. A `valid` citation confirms that the cited filename and chunk appeared in retrieved excerpts; it does not establish semantic support for the answer.
+
 ## Repository context and safe reuse
 
 Panel names, units, PromQL intent, and panel-level caveats were cross-checked against [the PaaS dashboard definition](../deploy/paas/grafana-dashboard.json) (the showcase JSON copy is byte-identical in this checkout). Chat SLO semantics were checked in [SLO.md](SLO.md); RAG limits in [RAG_FINDINGS.md](RAG_FINDINGS.md); and monitoring caveats in [OBSERVABILITY_FINDINGS.md](OBSERVABILITY_FINDINGS.md).
 
 For any performance or quality claim, state the time range and sample count, check scrape health, and compare latency with the appropriate route-specific SLO. The repository notes that no Alertmanager is deployed, so dashboard visibility is not proof that alerts are delivered or paged.
 
-README scope: left unchanged as requested; panel selection for a README showcase remains deferred.
+README note: the LLMOps section features Grafana screenshots #01, #06, and #07; this guide keeps the full Grafana gallery and the Phoenix trace examples.
