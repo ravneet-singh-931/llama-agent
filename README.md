@@ -54,6 +54,10 @@ A separate retrospective analysis of 13 green nightlies found the judge's **fabr
 
 The split-platform recipe places the Next.js frontend on Vercel; FastAPI, the MCP server, and Phoenix on Render; ChromaDB behind an auth gateway on Railway; PostgreSQL on Neon; Redis on Upstash; and managed Prometheus/Grafana/Loki on Grafana Cloud. This is an **optional deployment recipe**, not a statement that every service is currently live or healthy. See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`deploy/paas/README.md`](deploy/paas/README.md).
 
+**[Llama Agent — Live Hosted Topology Diagram](https://ravneet-singh-931.github.io/llama-agent/diagram.html)**
+
+![Animated live hosted topology diagram](docs/screenshots/live-topology.gif)
+
 ### 2. `/chat/stream` and the guardrail path
 
 The Next.js chat uses `/chat/stream`. The API resolves an optional signed-in or guest identity, applies configured token-budget and rate-limit controls, selects the general, specialist, or `@team` path, runs tools as needed, and streams the answer with output-side PII redaction. The separate `POST /mcp/tools` path requires a signed-in caller before connecting to the MCP server over SSE. In the optional PaaS recipe, the raw MCP SSE endpoint itself is public and unauthenticated; do not treat that endpoint as protected by the UI login.
@@ -65,6 +69,10 @@ Structural prompt-injection containment is present on both chat paths. The strea
 Uploads are capped at **10 MB**. When the optimized RAG profile is selected, documents are indexed with owner metadata; queries combine vector and BM25 candidates, use the ONNX cross-encoder when its model is available, and pass up to six labeled excerpts to the answer step. If the optimized profile is disabled or fails during startup, the service can use the simpler keyword-based `SimpleRAG` path; the active path depends on configuration.
 
 Corrective-RAG is conditional: on eligible optimized-RAG answers, the support checker can trigger **one bounded retry**. If support remains uncertain, the answer carries an unverified note rather than claiming a successful correction. Citation validation checks whether the referenced file and chunk appeared in the supplied excerpts; it does **not** establish that the cited text entails the claim. See the [RAG walkthrough](https://ravneet-singh-931.github.io/llama-agent/ragflow.html) and [`docs/SECURITY_FINDINGS.md`](docs/SECURITY_FINDINGS.md).
+
+**[Llama Agent — Hybrid RAG & Grounding Pipeline Diagram](https://ravneet-singh-931.github.io/llama-agent/rag-flow.html)**
+
+![Animated Hybrid RAG and grounding pipeline](docs/screenshots/rag-flow.gif)
 
 ## LLMOps and observability
 
