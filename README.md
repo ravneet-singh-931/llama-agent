@@ -4,7 +4,7 @@
 
 Built for engineers who want to inspect how an answer was routed, what retrieval measured, and where a dashboard or score stops being evidence.
 
-**Stack:** Next.js 16, FastAPI, Python 3.11+ · **License:** MIT
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Open%20App?style=flat-square&color=18181b&labelColor=09090b)](https://llama-agent-six.vercel.app/) [![CI](https://img.shields.io/badge/CI-GitHub?style=flat-square&color=18181b&labelColor=09090b)](https://github.com) ![Stack](https://img.shields.io/badge/Stack-Next.js%2016%20%C2%B7%20FastAPI%20%C2%B7%20Python%203.11%2B?style=flat-square&color=18181b&labelColor=09090b) [![License](https://img.shields.io/badge/License-MIT?style=flat-square&color=18181b&labelColor=09090b)](LICENSE)
 
 **Interactive maps:** [Optional hosted topology](https://ravneet-singh-931.github.io/llama-agent/diagram.html) · [/chat/stream request and guardrail flow](https://ravneet-singh-931.github.io/llama-agent/chat-stream.html) · [Seven-panel RAG walkthrough](https://ravneet-singh-931.github.io/llama-agent/ragflow.html) · [RAG pipeline overview](https://ravneet-singh-931.github.io/llama-agent/rag-flow.html)
 
