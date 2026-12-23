@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Refresh source-bound validation, rendered HTML, and artifact-check receipts.
 
-Set ARCHIFY_CLI if archify.mjs is not at /tmp/archify/archify/bin/archify.mjs.
+Set ARCHIFY_CLI to the CLI path if `archify` is not on PATH.
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import os
-import subprocess
+import shutil
+# The local Archify CLI runs only as an argument list with shell execution disabled.
+import subprocess  # nosec B404
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,7 +19,8 @@ ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[1]
 PANELS = ROOT / "panels"
 MANIFEST = PANELS / "manifest.json"
-ARCHIFY = Path(os.environ.get("ARCHIFY_CLI", "/tmp/archify/archify/bin/archify.mjs"))
+ARCHIFY_VALUE = os.environ.get("ARCHIFY_CLI") or shutil.which("archify")
+ARCHIFY = Path(ARCHIFY_VALUE) if ARCHIFY_VALUE else None
 
 
 def sha256(path: Path) -> str:
@@ -38,7 +41,8 @@ def save_json(path: Path, value: object) -> None:
 
 def run_json(args: list[str]) -> dict:
     command = ["node", str(ARCHIFY), *args]
-    result = subprocess.run(command, cwd=REPO, capture_output=True, text=True, check=False)
+    # Run the explicitly configured local CLI as a fixed argv list with no shell.
+    result = subprocess.run(command, cwd=REPO, capture_output=True, text=True, check=False)  # nosec B603
     if result.returncode != 0:
         sys.stderr.write(result.stderr or result.stdout)
         raise SystemExit(f"Archify command failed ({result.returncode}): {' '.join(command)}")
@@ -54,14 +58,15 @@ def run_json(args: list[str]) -> dict:
 
 def run_render(args: list[str]) -> None:
     command = ["node", str(ARCHIFY), *args]
-    result = subprocess.run(command, cwd=REPO, capture_output=True, text=True, check=False)
+    # Run the explicitly configured local CLI as a fixed argv list with no shell.
+    result = subprocess.run(command, cwd=REPO, capture_output=True, text=True, check=False)  # nosec B603
     if result.returncode != 0:
         sys.stderr.write(result.stderr or result.stdout)
         raise SystemExit(f"Archify render failed ({result.returncode}): {' '.join(command)}")
 
 
 def main() -> None:
-    if not ARCHIFY.is_file():
+    if ARCHIFY is None or not ARCHIFY.is_file():
         raise SystemExit(f"Archify CLI not found: {ARCHIFY}; set ARCHIFY_CLI to its archify.mjs path")
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     panels = manifest.get("panels", [])

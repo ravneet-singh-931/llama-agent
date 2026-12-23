@@ -57,8 +57,8 @@ Archify workflow pages are under `frontend/public/architecture/ragflow/panels/`.
 1. Run `python .archify/ragflow-20261110/build-panels.py`.
 2. Run `python .archify/ragflow-20261110/refresh-panels.py`. It validates all
    sources first, rerenders all seven HTML artifacts at Showcase quality, then
-   refreshes their Archify `check` receipts. If Archify is installed elsewhere,
-   set `ARCHIFY_CLI=/path/to/archify.mjs`.
+   refreshes their Archify `check` receipts. If `archify` is not on PATH, set
+   `ARCHIFY_CLI=/path/to/archify.mjs`.
 3. Run `python .archify/ragflow-20261110/build-page.py`. It refuses to write
    `/ragflow.html` unless validation receipts match the current panel source
    hashes, artifact-check receipts match current HTML hashes, every panel passes
