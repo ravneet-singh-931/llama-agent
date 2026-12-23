@@ -10,6 +10,8 @@ on:
       - frontend/public/architecture/chat-stream.html
       - frontend/public/architecture/ragflow.html
       - frontend/public/architecture/ragflow/**
+      - docs/rag-flow.html
+      - docs/screenshots/architecture-rag.png
   workflow_dispatch:
 
 permissions:
@@ -38,8 +40,10 @@ jobs:
           cp frontend/public/architecture/hosted-topology.html _site/diagram.html
           cp frontend/public/architecture/chat-stream.html _site/chat-stream.html
           cp frontend/public/architecture/ragflow.html _site/ragflow.html
-          mkdir -p _site/ragflow
+          cp docs/rag-flow.html _site/rag-flow.html
+          mkdir -p _site/ragflow _site/screenshots
           cp -R frontend/public/architecture/ragflow/panels _site/ragflow/panels
+          cp docs/screenshots/architecture-rag.png _site/screenshots/architecture-rag.png
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
