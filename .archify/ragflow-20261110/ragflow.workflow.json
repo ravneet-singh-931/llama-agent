@@ -1,0 +1,1356 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Llama Agent — Document RAG Flow",
+    "subtitle": "Source-audited at f37af03 · hybrid retrieval is conditional, not the universal runtime",
+    "output": "frontend/public/architecture/ragflow.html",
+    "animation": "trace",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/ravneet-singh-931/llama-agent",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "f37af039f0938455bf8441d28d3ef6a850c9662c"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "caller",
+      "label": "Browser · Documents + Chat"
+    },
+    {
+      "id": "api",
+      "label": "FastAPI · identity + document routing"
+    },
+    {
+      "id": "files",
+      "label": "Original uploads · per-owner filesystem"
+    },
+    {
+      "id": "runtime",
+      "label": "RAG runtime · selected at startup"
+    },
+    {
+      "id": "storage",
+      "label": "Vector index · conditional shared path"
+    },
+    {
+      "id": "answer",
+      "label": "Retrieved context · answer + checks"
+    },
+    {
+      "id": "signals",
+      "label": "Telemetry + separate chat persistence"
+    },
+    {
+      "id": "exceptions",
+      "label": "Empty, degraded + error paths",
+      "variant": "exception"
+    }
+  ],
+  "mainPath": [
+    "question_call",
+    "owner_scope",
+    "doc_route",
+    "answer_cache",
+    "runtime_profile",
+    "optimized_search",
+    "hybrid_fusion",
+    "cross_encoder",
+    "answer_context",
+    "groq_answer",
+    "crag_check",
+    "citation_check",
+    "reply"
+  ],
+  "nodes": [
+    {
+      "id": "upload_call",
+      "lane": "caller",
+      "type": "frontend",
+      "label": "Upload a document",
+      "sublabel": "POST /documents/upload",
+      "detail": "The upload endpoint accepts one multipart file. The API validates and stores the original under the caller-specific upload directory before asking the active RAG implementation to index it.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2602,
+          "end_line": 2655,
+          "label": "Upload endpoint"
+        }
+      ]
+    },
+    {
+      "id": "question_call",
+      "lane": "caller",
+      "type": "frontend",
+      "label": "Ask about an upload",
+      "sublabel": "/chat · /chat/stream · /documents/ask",
+      "detail": "The REST ask route calls the document answerer directly. Chat routes detect document questions and document-aware follow-ups before falling through to the general-agent path. POST /documents/search is the raw-retrieval alternative and does not generate a clean answer.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 1934,
+          "end_line": 1950,
+          "label": "Non-streaming chat route"
+        },
+        {
+          "path": "api.py",
+          "line": 2210,
+          "end_line": 2229,
+          "label": "Streaming document route"
+        },
+        {
+          "path": "api.py",
+          "line": 2662,
+          "end_line": 2683,
+          "label": "Raw search + ask endpoints"
+        }
+      ]
+    },
+    {
+      "id": "owner_scope",
+      "lane": "api",
+      "type": "security",
+      "label": "Resolve owner + scope RAG",
+      "sublabel": "JWT UUID or stable guest identity",
+      "detail": "_request_uid binds the authenticated user UUID or the per-browser guest cookie id. _user_rag wraps app.state.rag in ScopedDocumentStore, which passes the owner into add, search, list, cache, and document-read methods. Chroma is one shared collection with owner metadata and owner-prefixed IDs; query filters enforce per-request visibility rather than separate per-tenant collections.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 339,
+          "end_line": 355,
+          "label": "Request identity + scoped RAG"
+        },
+        {
+          "path": "modules/doc_identity.py",
+          "line": 61,
+          "end_line": 76,
+          "label": "Registered and guest identity"
+        },
+        {
+          "path": "modules/doc_scope.py",
+          "line": 137,
+          "end_line": 200,
+          "label": "Owner-bound store wrapper"
+        }
+      ]
+    },
+    {
+      "id": "upload_guard",
+      "lane": "api",
+      "type": "security",
+      "label": "Validate + sanitize upload",
+      "sublabel": "allowed type · 10 MB cap · safe name",
+      "detail": "The route reads the upload, checks allowed extension/content type and the 10 MB maximum, sanitizes the filename, then creates the owner-specific path. Invalid uploads return HTTP 400. The original is written before indexing starts.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2606,
+          "end_line": 2635,
+          "label": "Upload validation and path"
+        },
+        {
+          "path": "modules/security.py",
+          "line": 26,
+          "end_line": 35,
+          "label": "Upload limits + extensions"
+        },
+        {
+          "path": "modules/security.py",
+          "line": 89,
+          "end_line": 125,
+          "label": "Upload validation"
+        }
+      ]
+    },
+    {
+      "id": "doc_route",
+      "lane": "api",
+      "type": "backend",
+      "label": "Document intent route",
+      "sublabel": "answer_from_documents(query, owner RAG)",
+      "detail": "The /chat and /chat/stream paths call answer_from_documents for a recognized document question. Follow-ups concatenate the last document question with the new message before retrieval; this is not the OptimizedRAG history-rewrite feature. Inventory questions list indexed files without retrieval. Compare requests use a separate per-file retrieval path.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 1934,
+          "end_line": 1950,
+          "label": "Document question dispatch"
+        },
+        {
+          "path": "api.py",
+          "line": 2210,
+          "end_line": 2229,
+          "label": "Stream + follow-up dispatch"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 689,
+          "end_line": 711,
+          "label": "Answer and inventory paths"
+        }
+      ]
+    },
+    {
+      "id": "answer_cache",
+      "lane": "api",
+      "type": "database",
+      "label": "Owner-scoped answer cache",
+      "sublabel": "exact LRU → RAG-layer cache",
+      "detail": "Every document answer checks an in-process exact-query LRU first (256 entries, 600-second TTL), keyed by owner and that owner's upload generation. The second layer is exact-query in SimpleRAG and a Chroma semantic cache in OptimizedRAG. Semantic hits require cosine distance ≤ 0.05, identical number/year/quarter tokens, and the current answer version. Only usable answers are stored; a cache hit returns before fresh retrieval, CRAG, or citation checking.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 713,
+          "end_line": 753,
+          "label": "Two-layer document-answer cache"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 1200,
+          "end_line": 1285,
+          "label": "Semantic-cache match rules"
+        },
+        {
+          "path": "modules/prometheus_metrics.py",
+          "line": 491,
+          "end_line": 538,
+          "label": "Cache access telemetry"
+        }
+      ]
+    },
+    {
+      "id": "original_file",
+      "lane": "files",
+      "type": "database",
+      "label": "Original upload",
+      "sublabel": "uploads/<owner>/<safe filename>",
+      "detail": "The original is stored on the API filesystem and is read for indexing. The Render free-service filesystem is ephemeral; local Compose mounts ./uploads. Startup re-indexes files it can find, but that does not make a missing ephemeral original durable. The Chroma index is a separate persistence layer.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2632,
+          "end_line": 2648,
+          "label": "Owner path + write + index"
+        },
+    {
+      "path": "deploy/paas/README.md",
+      "line": 81,
+      "end_line": 84,
+      "label": "Documented ephemeral PaaS uploads"
+    },
+    {
+      "path": "docker-compose.yml",
+          "line": 185,
+          "end_line": 190,
+          "label": "Compose upload volume"
+        }
+      ]
+    },
+    {
+      "id": "runtime_profile",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Startup-selected RAG profile",
+      "sublabel": "USE_OPTIMIZED_RAG gates the pipeline",
+      "detail": "api.py enables OptimizedRAG only when USE_OPTIMIZED_RAG is true, 1, or yes; unset/false selects SimpleRAG. Compose and Kubernetes set it true. render.yaml declares CHROMA_SERVER_URL/TOKEN but does not declare USE_OPTIMIZED_RAG, so the repository alone cannot establish the live Render profile—read llama_agent_rag_runtime_info. If optimized initialization raises, startup logs the failure and falls back to SimpleRAG.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 548,
+          "end_line": 615,
+          "label": "Mode selection + runtime gauge"
+        },
+        {
+          "path": "docker-compose.yml",
+          "line": 167,
+          "end_line": 175,
+          "label": "Compose enables optimized mode"
+        },
+        {
+          "path": "render.yaml",
+          "line": 23,
+          "end_line": 41,
+          "label": "PaaS variables; flag omitted"
+        }
+      ]
+    },
+    {
+      "id": "simple_rag",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "SimpleRAG · keyword path",
+      "sublabel": "in-process list · fixed 500-char chunks",
+      "detail": "This is the real default when optimized mode is not enabled and the startup fallback after OptimizedRAG initialization errors. DocumentReader extracts supported files; SimpleRAG slices text into fixed 500-character chunks, keeps them in a process-local list, and scores keyword overlap plus filename tokens. It has no dense embeddings, BM25, cross-encoder, or shared Chroma index. If keyword search finds nothing but files exist, its context fallback can return the owner's document contents, capped at 8,000 characters.",
+      "sources": [
+        {
+          "path": "modules/rag.py",
+          "line": 135,
+          "end_line": 188,
+          "label": "SimpleRAG storage"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 222,
+          "end_line": 290,
+          "label": "Chunking + keyword retrieval"
+        },
+        {
+          "path": "api.py",
+          "line": 595,
+          "end_line": 605,
+          "label": "Startup fallback to SimpleRAG"
+        }
+      ]
+    },
+    {
+      "id": "optimized_index",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Optimized document indexing",
+      "sublabel": "sentence chunks · contextual summary opt-in",
+      "detail": "ContextualRetriever calls DocumentReader for supported TXT/MD/PY/JSON/CSV/PDF/DOCX files, splits on sentence boundaries to a target of about 1,000 characters, and upserts owner-prefixed chunks. RAG_CONTEXTUAL=1 optionally prepends an LLM-generated two-line document summary; default is off. The summary setting does not change the default chunker into fixed-width or hash embedding.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 621,
+          "end_line": 673,
+          "label": "Read, split, summarize, upsert"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 124,
+          "end_line": 174,
+          "label": "Sentence-boundary chunker"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 114,
+          "end_line": 132,
+          "label": "Supported document readers"
+        }
+      ]
+    },
+    {
+      "id": "optimized_search",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Optimized hybrid search",
+      "sublabel": "owner-scoped vectors + local BM25 candidates",
+      "detail": "HybridSearcher asks the vector store for top-(2k) owner-filtered chunks and asks its per-process BM25 index for top-k keyword candidates. The BM25 index is loaded from the shared collection and refreshed after RAG_BM25_TTL (300 seconds by default); keyword candidates are filtered by owner before they are returned. Query decomposition can add up to three more searches when RAG_DECOMPOSE=1 (default off). The document-answer caller passes empty history here; chat follow-ups are expanded earlier by the API.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 207,
+          "end_line": 334,
+          "label": "BM25 + owner-filtered hybrid search"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 1498,
+          "end_line": 1535,
+          "label": "Production retrieve entry point"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 392,
+          "end_line": 434,
+          "label": "RAG retrieval call from Q&A"
+        }
+      ]
+    },
+    {
+      "id": "hybrid_fusion",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Fuse candidate rankings",
+      "sublabel": "0.7 vector + 0.3 BM25 · no cutoff",
+      "detail": "The vector top-(2k) set is unioned with BM25 top-k, BM25 scores are normalized, then the combined score is 0.3 × BM25 + 0.7 × vector similarity. If rank_bm25 or the index is unavailable, optimized search falls back to vector-only. There is no minimum retrieval-similarity threshold here: candidates are sorted and capped, not rejected by a relevance cutoff.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 252,
+          "end_line": 341,
+          "label": "Candidate union + weighted score"
+        }
+      ]
+    },
+    {
+      "id": "cross_encoder",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Cross-encoder rerank",
+      "sublabel": "INT8 ONNX · ms-marco MiniLM-L-6-v2",
+      "detail": "The Docker image pins and hash-checks the quantized ms-marco-MiniLM-L-6-v2 ONNX model; it runs on CPU through onnxruntime and returns sigmoid relevance scores from 0 to 1. The reranker sorts candidates and returns top-k; it applies no score threshold. If ONNX cannot load, it tries sentence-transformers, then the keyword reranker; a prediction error falls back to the original similarity ordering. The startup metric reports the backend actually selected.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 383,
+          "end_line": 552,
+          "label": "ONNX model + backend fallbacks"
+        },
+        {
+          "path": "scripts/download_reranker.py",
+          "line": 1,
+          "end_line": 30,
+          "label": "Pinned INT8 model + hashes"
+        },
+        {
+          "path": "Dockerfile",
+          "line": 92,
+          "end_line": 123,
+          "label": "Image model setup + rank smoke test"
+        }
+      ]
+    },
+    {
+      "id": "gateway",
+      "lane": "storage",
+      "type": "security",
+      "label": "Railway Bearer gateway",
+      "sublabel": "HTTPS API client → private Chroma network",
+      "detail": "For the hosted Railway route, get_vector_store creates a Chroma HttpClient with TLS and Authorization: Bearer <CHROMA_SERVER_TOKEN>; HTTPS requires the token. The public Nginx gateway validates the header and forwards to the private Chroma service, stripping the token upstream. Compose/Kubernetes can instead use their internal Chroma URL directly; the gateway is not a universal hop.",
+      "sources": [
+        {
+          "path": "modules/vector_store.py",
+          "line": 418,
+          "end_line": 481,
+          "label": "Configured HTTP client + Bearer"
+        },
+        {
+          "path": "deploy/paas/railway-chroma-gateway/nginx.conf.template",
+          "line": 16,
+          "end_line": 51,
+          "label": "Validate + proxy privately"
+        },
+        {
+          "path": "deploy/paas/railway-chroma/README.md",
+          "line": 57,
+          "end_line": 69,
+          "label": "Render-to-Railway setup"
+        }
+      ]
+    },
+    {
+      "id": "chroma_store",
+      "lane": "storage",
+      "type": "database",
+      "label": "Shared Chroma documents",
+      "sublabel": "cosine · file / owner / chunk metadata",
+      "detail": "VectorStore creates the documents collection with cosine distance and upserts file, owner, chunk index, total chunks, and source path in Chroma metadata. No custom embedding_function is passed: pinned ChromaDB 1.5.9's DefaultEmbeddingFunction delegates to ONNXMiniLM_L6_V2 (all-MiniLM-L6-v2), which the Dockerfile pre-warms. Railway's Chroma service is private and its volume persists the index across API restarts. This is not a PostgreSQL document-metadata write.",
+      "sources": [
+        {
+          "path": "modules/vector_store.py",
+          "line": 68,
+          "end_line": 73,
+          "label": "Collection + cosine space"
+        },
+        {
+          "path": "modules/vector_store.py",
+          "line": 139,
+          "end_line": 152,
+          "label": "Chunk metadata upsert"
+        },
+        {
+          "path": "Dockerfile",
+          "line": 106,
+          "end_line": 118,
+          "label": "Chroma ONNX model warm-up"
+        }
+      ]
+    },
+    {
+      "id": "local_store",
+      "lane": "storage",
+      "type": "database",
+      "label": "Local / dev vector store",
+      "sublabel": "PersistentClient when no remote URL",
+      "detail": "With no CHROMA_SERVER_URL, get_vector_store uses Chroma PersistentClient. If Chroma is not installed and no remote URL is configured, it returns KeywordStore. If a remote URL is configured but unavailable or unauthorized, get_vector_store raises instead of silently switching to local storage; API startup then follows its explicit SimpleRAG fallback.",
+      "sources": [
+        {
+          "path": "modules/vector_store.py",
+          "line": 418,
+          "end_line": 481,
+          "label": "Local and configured store selection"
+        },
+        {
+          "path": "api.py",
+          "line": 559,
+          "end_line": 605,
+          "label": "Optimized startup failure path"
+        }
+      ]
+    },
+    {
+      "id": "answer_context",
+      "lane": "answer",
+      "type": "backend",
+      "label": "Assemble source-labeled context",
+      "sublabel": "up to 6 excerpts · file + chunk number",
+      "detail": "_retrieve_context asks for three times the final top-k, ranks the candidates and puts at most six excerpts into the answer prompt, each labeled with exact filename and chunk index. On empty/error retrieval it tries rag.get_context. OptimizedRAG returns a no-relevant-documents sentinel; SimpleRAG may fall back to the owner's full indexed content, capped at 8,000 characters. Retrieval metrics count the excerpts actually placed in context, not raw candidates.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 392,
+          "end_line": 438,
+          "label": "Top-k context + fallback"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 343,
+          "end_line": 359,
+          "label": "Ranked source labels"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 265,
+          "end_line": 290,
+          "label": "SimpleRAG no-match fallback"
+        }
+      ]
+    },
+    {
+      "id": "groq_answer",
+      "lane": "answer",
+      "type": "external",
+      "label": "Groq document answer",
+      "sublabel": "answer from excerpts · strong → fast fallback",
+      "detail": "The prompt says to use only retrieved excerpts and append the exact source filename + chunk to each factual sentence. The document-answer client calls the strong model tier and retries the fast tier for eligible availability/rate-limit failures; DOC_ANSWER_MAX_TOKENS defaults to 2,048. The client is InstrumentedGroqClient(component='doc_answer'), so LLM calls can emit model spans. Missing GROQ_API_KEY is rejected by the API with HTTP 503; errors and incomplete answers are not cached as usable answers.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 360,
+          "end_line": 381,
+          "label": "Model tier fallback + client"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 546,
+          "end_line": 587,
+          "label": "Excerpt-only answer prompt"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 323,
+          "end_line": 330,
+          "label": "Answer token budget"
+        }
+      ]
+    },
+    {
+      "id": "crag_check",
+      "lane": "answer",
+      "type": "security",
+      "label": "Corrective-RAG support check",
+      "sublabel": "post-draft · optimized mode · on by default",
+      "detail": "For a non-thin first answer, the document path calls OptimizedRAG.verify_answer when RAG_CRAG=1 (default). The fast-tier LLM checks factual claims against the same retrieved context. A missing verdict is recorded as unsure and treated as supported. Unsupported answers can trigger one reformulated retrieval; this runs after the answer draft, not before an agent handoff. SimpleRAG has no verifier and its scoped wrapper returns true.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 782,
+          "end_line": 820,
+          "label": "Answer check + retry decision"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 1537,
+          "end_line": 1577,
+          "label": "CRAG verdict behavior"
+        },
+        {
+          "path": "modules/doc_scope.py",
+          "line": 202,
+          "end_line": 204,
+          "label": "No verifier in SimpleRAG"
+        }
+      ]
+    },
+    {
+      "id": "rewrite_retry",
+      "lane": "answer",
+      "type": "backend",
+      "label": "Reformulate + retry once",
+      "sublabel": "thin answer or unsupported claims",
+      "detail": "A fast-tier helper writes one more specific search query from the first context, then retrieval runs once more and the answer is still to the user's original question. The second context is combined with the first if it adds material. If the retry remains unsupported, the response carries a visible unverified note. Thin first answers skip the initial CRAG verdict but can still enter this path.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 456,
+          "end_line": 486,
+          "label": "Search-query reformulation"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 782,
+          "end_line": 820,
+          "label": "One second retrieval + answer"
+        }
+      ]
+    },
+    {
+      "id": "citation_check",
+      "lane": "answer",
+      "type": "security",
+      "label": "Check citation membership",
+      "sublabel": "file + chunk must be in supplied excerpts",
+      "detail": "The ordinary document-answer path checks that cited filenames and chunk numbers appeared in the excerpts. Invalid or missing citations append a visible warning and update Prometheus. This is citation membership, not semantic entailment. The dedicated multi-document comparison helper returns through its own prompt and does not call this checker.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 498,
+          "end_line": 544,
+          "label": "Citation membership check"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 589,
+          "end_line": 636,
+          "label": "Separate comparison answer path"
+        },
+        {
+          "path": "modules/prometheus_metrics.py",
+          "line": 485,
+          "end_line": 489,
+          "label": "Citation outcome counter"
+        }
+      ]
+    },
+    {
+      "id": "reply",
+      "lane": "caller",
+      "type": "frontend",
+      "label": "Answer or visible fallback",
+      "sublabel": "cited reply · no-doc note · warning",
+      "detail": "The chat routes persist and return the document answer. /documents/ask returns JSON with query and answer. No-upload, model-unavailable, unverified, and invalid-citation outcomes remain visible rather than being presented as verified source support.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2673,
+          "end_line": 2683,
+          "label": "Document ask response"
+        },
+        {
+          "path": "api.py",
+          "line": 1936,
+          "end_line": 1950,
+          "label": "Chat response route"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 814,
+          "end_line": 822,
+          "label": "Final answer + citation path"
+        }
+      ]
+    },
+    {
+      "id": "empty_path",
+      "lane": "exceptions",
+      "type": "backend",
+      "label": "No usable document context",
+      "sublabel": "friendly no-upload / retry message",
+      "detail": "When the owner has no indexed documents or context is empty, answer_from_documents returns the no-upload prompt instead of calling Groq. Retrieval exceptions first try rag.get_context; if that also returns empty, the same no-upload text can mask a retrieval failure. Optimized no-match context can be a 'No relevant documents' sentinel rather than an empty string.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 755,
+          "end_line": 763,
+          "label": "Empty context response"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 392,
+          "end_line": 438,
+          "label": "Retrieval fallback"
+        }
+      ]
+    },
+    {
+      "id": "startup_fallback",
+      "lane": "exceptions",
+      "type": "security",
+      "label": "Optimized startup fallback",
+      "sublabel": "init failure → logged SimpleRAG mode",
+      "detail": "A configured remote Chroma URL that fails heartbeat/authentication raises; get_vector_store explicitly refuses to switch to local disk. The API catches OptimizedRAG initialization failure, logs it, and installs SimpleRAG. The active simple_fallback profile is exposed in the runtime-info metric.",
+      "sources": [
+        {
+          "path": "modules/vector_store.py",
+          "line": 443,
+          "end_line": 474,
+          "label": "Remote failure is raised"
+        },
+        {
+          "path": "api.py",
+          "line": 559,
+          "end_line": 605,
+          "label": "Catch + SimpleRAG fallback"
+        },
+        {
+          "path": "modules/prometheus_metrics.py",
+          "line": 497,
+          "end_line": 506,
+          "label": "Reported startup mode"
+        }
+      ]
+    },
+    {
+      "id": "request_error",
+      "lane": "exceptions",
+      "type": "security",
+      "label": "Input / dependency errors",
+      "sublabel": "400 validation · 500 exception · model 503",
+      "detail": "Rejected uploads return HTTP 400; a raised indexing exception returns 500 after the original has been written. Reader methods can return an 'Error…' string rather than raise, and the upload route wraps that result in a status='success' response without inspecting it. Missing GROQ_API_KEY makes chat/document-answer endpoints return 503; eligible strong-tier provider failures retry on the fast tier.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2613,
+          "end_line": 2659,
+          "label": "Upload result + exception mapping"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 114,
+          "end_line": 132,
+          "label": "Reader error strings"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 360,
+          "end_line": 374,
+          "label": "Strong-to-fast fallback"
+        }
+      ]
+    },
+    {
+      "id": "prometheus",
+      "lane": "signals",
+      "type": "cloud",
+      "label": "Prometheus · /metrics",
+      "sublabel": "retrieval · cache · CRAG · citations · profile",
+      "detail": "RAG counters/histograms record hit/empty/error outcomes, retrieval seconds, chunks actually placed in context, answer-cache access, supported/unsupported/unsure CRAG verdicts, citation outcomes, and the startup-selected runtime profile. Labels are bounded and intentionally omit user IDs, filenames, queries, and answers. These counters do not prove retrieval relevance or answer correctness.",
+      "sources": [
+        {
+          "path": "modules/prometheus_metrics.py",
+          "line": 459,
+          "end_line": 566,
+          "label": "RAG metrics + runtime profile"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 383,
+          "end_line": 453,
+          "label": "Retrieval measurement hooks"
+        }
+      ]
+    },
+    {
+      "id": "phoenix",
+      "lane": "signals",
+      "type": "cloud",
+      "label": "Phoenix · OpenTelemetry",
+      "sublabel": "FastAPI + LLM spans when reachable",
+      "detail": "Phoenix registration is skipped if PHOENIX_ENDPOINT's host cannot resolve; FastAPI requests are instrumented when setup succeeds, and document-answer Groq calls use InstrumentedGroqClient. The source does not add distinct spans around every RAG retrieval stage, so retrieval duration/chunk counts belong to Prometheus rather than a claimed per-step Phoenix trace.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 747,
+          "end_line": 818,
+          "label": "Phoenix + FastAPI instrumentation"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 376,
+          "end_line": 381,
+          "label": "Instrumented answer client"
+        },
+        {
+          "path": "multi_agent.py",
+          "line": 265,
+          "end_line": 302,
+          "label": "Groq LLM instrumentation"
+        }
+      ]
+    },
+    {
+      "id": "neon",
+      "lane": "signals",
+      "type": "database",
+      "label": "Neon / PostgreSQL",
+      "sublabel": "chat history · no RAG upload rows",
+      "detail": "The Document ORM model is defined, but the upload/index route does not insert a Document row. pg_store mirrors conversation/message rows for registered UUID users; anonymous guest IDs skip those PostgreSQL writes. Uploaded originals live on the API filesystem, while chunk owner/file/index/source metadata live in Chroma when that runtime is active.",
+      "sources": [
+        {
+          "path": "modules/database.py",
+          "line": 194,
+          "end_line": 215,
+          "label": "Declared Document model"
+        },
+        {
+          "path": "modules/pg_store.py",
+          "line": 102,
+          "end_line": 165,
+          "label": "Registered-user chat persistence"
+        },
+        {
+          "path": "modules/api_utils.py",
+          "line": 212,
+          "end_line": 228,
+          "label": "Postgres message mirror"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "upload-identity",
+      "from": "upload_call",
+      "to": "owner_scope",
+      "label": "optional auth / guest identity",
+      "role": "main",
+      "variant": "security",
+      "citations": [
+        {
+          "path": "api.py",
+          "line": 2602,
+          "end_line": 2611,
+          "label": "Upload identity"
+        },
+        {
+          "path": "modules/doc_identity.py",
+          "line": 66,
+          "end_line": 76,
+          "label": "Owner resolution"
+        }
+      ]
+    },
+    {
+      "id": "question-identity",
+      "from": "question_call",
+      "to": "owner_scope",
+      "label": "caller-owned RAG view",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "owner-upload-validate",
+      "from": "owner_scope",
+      "to": "upload_guard",
+      "label": "owner path + file checks",
+      "role": "main",
+      "variant": "security"
+    },
+    {
+      "id": "validated-original",
+      "from": "upload_guard",
+      "to": "original_file",
+      "label": "write sanitized original first",
+      "role": "main",
+      "variant": "emphasis",
+      "citations": [
+        {
+          "path": "api.py",
+          "line": 2613,
+          "end_line": 2648,
+          "label": "Validate, write, then index"
+        }
+      ]
+    },
+    {
+      "id": "original-simple-index",
+      "from": "original_file",
+      "to": "simple_rag",
+      "label": "index if SimpleRAG active",
+      "role": "branch",
+      "condition": "flag false / unset"
+    },
+    {
+      "id": "original-optimized-index",
+      "from": "original_file",
+      "to": "optimized_index",
+      "label": "index if OptimizedRAG active",
+      "role": "branch",
+      "condition": "USE_OPTIMIZED_RAG=true"
+    },
+    {
+      "id": "question-route",
+      "from": "owner_scope",
+      "to": "doc_route",
+      "label": "document intent / follow-up",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "route-cache",
+      "from": "doc_route",
+      "to": "answer_cache",
+      "label": "inventory bypasses retrieval",
+      "role": "main"
+    },
+    {
+      "id": "cache-hit-reply",
+      "from": "answer_cache",
+      "to": "reply",
+      "label": "usable cached answer",
+      "role": "branch",
+      "variant": "dashed",
+      "condition": "no fresh retrieval / checks"
+    },
+    {
+      "id": "cache-miss-profile",
+      "from": "answer_cache",
+      "to": "runtime_profile",
+      "label": "cache miss → retrieve",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "simple-query-path",
+      "from": "runtime_profile",
+      "to": "simple_rag",
+      "label": "SimpleRAG profile",
+      "role": "branch",
+      "condition": "USE_OPTIMIZED_RAG is not enabled"
+    },
+    {
+      "id": "optimized-query-path",
+      "from": "runtime_profile",
+      "to": "optimized_search",
+      "label": "OptimizedRAG profile",
+      "role": "main",
+      "variant": "emphasis",
+      "condition": "initialized successfully"
+    },
+    {
+      "id": "optimized-startup-error",
+      "from": "runtime_profile",
+      "to": "startup_fallback",
+      "label": "configured Chroma init fails",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "startup-degraded-mode",
+      "from": "startup_fallback",
+      "to": "simple_rag",
+      "label": "logs failure; uses SimpleRAG",
+      "role": "error",
+      "variant": "dashed"
+    },
+    {
+      "id": "optimized-upsert-gateway",
+      "from": "optimized_index",
+      "to": "gateway",
+      "label": "upsert owner-tagged chunks",
+      "role": "branch",
+      "condition": "Railway HTTPS URL"
+    },
+    {
+      "id": "optimized-upsert-shared",
+      "from": "optimized_index",
+      "to": "chroma_store",
+      "label": "upsert via internal Chroma URL",
+      "role": "branch",
+      "condition": "Compose / Kubernetes"
+    },
+    {
+      "id": "optimized-upsert-local",
+      "from": "optimized_index",
+      "to": "local_store",
+      "label": "PersistentClient path",
+      "role": "branch",
+      "condition": "CHROMA_SERVER_URL unset"
+    },
+    {
+      "id": "hybrid-vector-gateway",
+      "from": "optimized_search",
+      "to": "gateway",
+      "label": "owner-filtered vector query",
+      "role": "branch",
+      "condition": "Railway HTTPS URL"
+    },
+    {
+      "id": "hybrid-vector-shared",
+      "from": "optimized_search",
+      "to": "chroma_store",
+      "label": "vector query via internal URL",
+      "role": "branch",
+      "condition": "Compose / Kubernetes"
+    },
+    {
+      "id": "hybrid-vector-local",
+      "from": "optimized_search",
+      "to": "local_store",
+      "label": "PersistentClient query",
+      "role": "branch",
+      "condition": "CHROMA_SERVER_URL unset"
+    },
+    {
+      "id": "gateway-private-chroma",
+      "from": "gateway",
+      "to": "chroma_store",
+      "label": "validated Bearer → private service",
+      "role": "main",
+      "variant": "security"
+    },
+    {
+      "id": "shared-vector-results",
+      "from": "chroma_store",
+      "to": "hybrid_fusion",
+      "label": "owner-filtered vector candidates",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "shared-bm25-refresh",
+      "from": "chroma_store",
+      "to": "optimized_search",
+      "label": "refresh process-local BM25 index",
+      "role": "async",
+      "variant": "dashed",
+      "condition": "initial build / every 300 seconds"
+    },
+    {
+      "id": "bm25-query",
+      "from": "optimized_search",
+      "to": "hybrid_fusion",
+      "label": "BM25 top-k keyword candidates",
+      "role": "branch"
+    },
+    {
+      "id": "local-vector-results",
+      "from": "local_store",
+      "to": "hybrid_fusion",
+      "label": "local vector candidates",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "hybrid-to-cross-encoder",
+      "from": "optimized_search",
+      "to": "hybrid_fusion",
+      "label": "merge candidate sets",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "fusion-to-cross-encoder",
+      "from": "hybrid_fusion",
+      "to": "cross_encoder",
+      "label": "0.7 vector + 0.3 BM25",
+      "role": "main"
+    },
+    {
+      "id": "ranked-context",
+      "from": "cross_encoder",
+      "to": "answer_context",
+      "label": "ranked excerpts",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "simple-context",
+      "from": "simple_rag",
+      "to": "answer_context",
+      "label": "owner keyword results",
+      "role": "branch"
+    },
+    {
+      "id": "profile-to-optimized-index",
+      "from": "runtime_profile",
+      "to": "optimized_index",
+      "label": "optimized ingest path",
+      "role": "branch",
+      "condition": "USE_OPTIMIZED_RAG=true"
+    },
+    {
+      "id": "context-empty",
+      "from": "answer_context",
+      "to": "empty_path",
+      "label": "no usable context after fallback",
+      "role": "error"
+    },
+    {
+      "id": "context-to-groq",
+      "from": "answer_context",
+      "to": "groq_answer",
+      "label": "question + labeled excerpts",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "empty-to-reply",
+      "from": "empty_path",
+      "to": "reply",
+      "label": "no-upload prompt / ask again",
+      "role": "error",
+      "variant": "dashed"
+    },
+    {
+      "id": "groq-to-crag",
+      "from": "groq_answer",
+      "to": "crag_check",
+      "label": "check draft against excerpts",
+      "role": "main",
+      "condition": "optimized · non-thin · RAG_CRAG=1"
+    },
+    {
+      "id": "groq-thin-retry",
+      "from": "groq_answer",
+      "to": "rewrite_retry",
+      "label": "thin answer; verifier skipped",
+      "role": "branch",
+      "condition": "second-pass search may run"
+    },
+    {
+      "id": "crag-retry",
+      "from": "crag_check",
+      "to": "rewrite_retry",
+      "label": "unsupported verdict",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "crag-citation",
+      "from": "crag_check",
+      "to": "citation_check",
+      "label": "supported or unsure",
+      "role": "main"
+    },
+    {
+      "id": "no-crag-citation",
+      "from": "groq_answer",
+      "to": "citation_check",
+      "label": "SimpleRAG / check disabled",
+      "role": "branch"
+    },
+    {
+      "id": "retry-simple",
+      "from": "rewrite_retry",
+      "to": "simple_rag",
+      "label": "re-query same runtime",
+      "role": "return",
+      "variant": "dashed",
+      "condition": "SimpleRAG profile"
+    },
+    {
+      "id": "retry-optimized",
+      "from": "rewrite_retry",
+      "to": "optimized_search",
+      "label": "re-query same runtime",
+      "role": "return",
+      "variant": "dashed",
+      "condition": "OptimizedRAG profile"
+    },
+    {
+      "id": "verified-citation-reply",
+      "from": "citation_check",
+      "to": "reply",
+      "label": "matched citations or visible note",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "upload-validation-error",
+      "from": "upload_guard",
+      "to": "request_error",
+      "label": "rejected type / size",
+      "role": "error",
+      "variant": "security",
+      "condition": "HTTP 400"
+    },
+    {
+      "id": "index-write-error",
+      "from": "optimized_index",
+      "to": "request_error",
+      "label": "raised indexing error",
+      "role": "error",
+      "condition": "HTTP 500; original already written"
+    },
+    {
+      "id": "model-error",
+      "from": "groq_answer",
+      "to": "request_error",
+      "label": "missing key / provider failure",
+      "role": "error",
+      "condition": "503 for missing key; eligible errors retry fast"
+    },
+    {
+      "id": "error-to-caller",
+      "from": "request_error",
+      "to": "reply",
+      "label": "HTTP error or visible answer warning",
+      "role": "error",
+      "variant": "dashed"
+    },
+    {
+      "id": "retrieval-telemetry",
+      "from": "answer_context",
+      "to": "prometheus",
+      "label": "outcome · seconds · chunks",
+      "role": "async",
+      "variant": "dashed"
+    },
+    {
+      "id": "cache-telemetry",
+      "from": "answer_cache",
+      "to": "prometheus",
+      "label": "cache hit / miss / error",
+      "role": "async",
+      "variant": "dashed"
+    },
+    {
+      "id": "crag-telemetry",
+      "from": "crag_check",
+      "to": "prometheus",
+      "label": "supported / unsupported / unsure",
+      "role": "async",
+      "variant": "dashed"
+    },
+    {
+      "id": "citation-telemetry",
+      "from": "citation_check",
+      "to": "prometheus",
+      "label": "valid / invalid / unsourced",
+      "role": "async",
+      "variant": "dashed"
+    },
+    {
+      "id": "runtime-telemetry",
+      "from": "runtime_profile",
+      "to": "prometheus",
+      "label": "startup runtime-info gauge",
+      "role": "async",
+      "variant": "dashed"
+    },
+    {
+      "id": "fastapi-trace",
+      "from": "doc_route",
+      "to": "phoenix",
+      "label": "request span when configured",
+      "role": "async",
+      "variant": "dashed"
+    },
+    {
+      "id": "llm-trace",
+      "from": "groq_answer",
+      "to": "phoenix",
+      "label": "instrumented LLM call span",
+      "role": "async",
+      "variant": "dashed"
+    },
+    {
+      "id": "chat-history-mirror",
+      "from": "reply",
+      "to": "neon",
+      "label": "/chat history only · registered users",
+      "role": "async",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "Runtime & storage are conditional",
+      "items": [
+        "Compose and Kubernetes set USE_OPTIMIZED_RAG=true. render.yaml sets Chroma URL/token but omits this switch; confirm the live mode from llama_agent_rag_runtime_info.",
+        "False/unset or optimized initialization failure selects SimpleRAG. A configured remote Chroma failure is not silently sent to local disk.",
+        "Render originals are ephemeral. Railway's persistent volume holds Chroma chunks only when the optimized/shared-store path is actually active."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Chunking & embedding, as implemented",
+      "items": [
+        "OptimizedRAG: sentence-boundary chunks targeting about 1,000 characters; document summaries are opt-in (RAG_CONTEXTUAL=1). SimpleRAG: fixed 500-character slices in process memory.",
+        "Chroma's default embedding function is ONNX MiniLM-L6-v2; the Docker image pre-warms it. HashEmbedding appears only as an offline evaluation stand-in in tests/test_rag_eval.py."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Ranking is not a relevance gate",
+      "items": [
+        "Optimized retrieval unions top-(2k) vector candidates with top-k BM25; fusion is 0.7 vector + 0.3 BM25. BM25 refreshes every 300 seconds by default.",
+        "The ONNX cross-encoder reorders candidates; neither retrieval nor reranking drops results at a score threshold.",
+        "The semantic answer cache is the actual distance gate: cosine distance ≤0.05, matching number tokens, and the current answer version."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Three distinct checks — not one grounding gate",
+      "items": [
+        "CRAG checks a generated answer against retrieved excerpts after the draft; a thin answer skips the verdict but can trigger a retry.",
+        "Citation validation checks file/chunk membership, not whether the cited text semantically entails the claim. Comparisons use a separate path.",
+        "modules/grounding.py checks numeric claims against agent tool results; it is not the document-RAG citation or CRAG check."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Other real branches & persistence",
+      "items": [
+        "Inventory questions bypass retrieval; comparisons fetch excerpts per file; chat follow-ups prepend the prior document question.",
+        "The PostgreSQL Document model exists, but uploads do not insert document rows. Neon mirrors registered-user chat history; chunk metadata belongs to Chroma.",
+        "Prometheus counts retrieval outcomes, latency, context chunks, cache access, CRAG verdicts, citations, and the startup profile. Phoenix receives FastAPI/LLM spans when reachable—not a span for every retrieval substage."
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "intake",
+      "label": "1 · Upload + route",
+      "nodeIds": [
+        "upload_call",
+        "question_call",
+        "owner_scope",
+        "upload_guard",
+        "original_file",
+        "doc_route",
+        "answer_cache",
+        "runtime_profile"
+      ]
+    },
+    {
+      "id": "index-retrieval",
+      "label": "2 · Index + retrieve",
+      "nodeIds": [
+        "optimized_index",
+        "simple_rag",
+        "optimized_search",
+        "gateway",
+        "chroma_store",
+        "local_store",
+        "hybrid_fusion"
+      ]
+    },
+    {
+      "id": "answer-check",
+      "label": "3 · Answer + verify",
+      "nodeIds": [
+        "cross_encoder",
+        "answer_context",
+        "groq_answer",
+        "crag_check",
+        "rewrite_retry",
+        "citation_check"
+      ]
+    },
+    {
+      "id": "outcomes",
+      "label": "4 · Outcomes + telemetry",
+      "nodeIds": [
+        "reply",
+        "empty_path",
+        "startup_fallback",
+        "request_error",
+        "prometheus",
+        "phoenix",
+        "neon"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,385 @@
+{
+  "ok": true,
+  "diagram_type": "workflow",
+  "contract": "readable-v2",
+  "viewBox": [
+    800,
+    992
+  ],
+  "requiredViewBox": [
+    800,
+    992
+  ],
+  "columns": [
+    128,
+    128,
+    128,
+    540,
+    540
+  ],
+  "nodes": [
+    {
+      "id": "reply",
+      "lane": "caller",
+      "col": 4,
+      "x": 440,
+      "y": 100,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "id": "upload_guard",
+      "lane": "api",
+      "col": 0,
+      "x": 28,
+      "y": 260,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "id": "optimized_index",
+      "lane": "runtime",
+      "col": 1,
+      "x": 28,
+      "y": 420,
+      "width": 200,
+      "height": 83
+    },
+    {
+      "id": "groq_answer",
+      "lane": "answer",
+      "col": 2,
+      "x": 28,
+      "y": 591,
+      "width": 200,
+      "height": 79
+    },
+    {
+      "id": "request_error",
+      "lane": "exceptions",
+      "col": 3,
+      "x": 440,
+      "y": 758,
+      "width": 200,
+      "height": 88
+    }
+  ],
+  "edges": [
+    {
+      "id": "error-to-caller",
+      "from": "request_error",
+      "to": "reply",
+      "points": [
+        [
+          640,
+          802
+        ],
+        [
+          772,
+          802
+        ],
+        [
+          772,
+          136
+        ],
+        [
+          640,
+          136
+        ]
+      ]
+    },
+    {
+      "id": "index-write-error",
+      "from": "optimized_index",
+      "to": "request_error",
+      "points": [
+        [
+          228,
+          461.5
+        ],
+        [
+          416,
+          461.5
+        ],
+        [
+          416,
+          802
+        ],
+        [
+          440,
+          802
+        ]
+      ]
+    },
+    {
+      "id": "model-error",
+      "from": "groq_answer",
+      "to": "request_error",
+      "points": [
+        [
+          228,
+          630.5
+        ],
+        [
+          404,
+          630.5
+        ],
+        [
+          404,
+          826
+        ],
+        [
+          440,
+          826
+        ]
+      ]
+    },
+    {
+      "id": "upload-validation-error",
+      "from": "upload_guard",
+      "to": "request_error",
+      "points": [
+        [
+          228,
+          296
+        ],
+        [
+          428,
+          296
+        ],
+        [
+          428,
+          778
+        ],
+        [
+          440,
+          778
+        ]
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "edge": "error-to-caller",
+      "label": "HTTP error or visible answer warning",
+      "x": 708,
+      "y": 805,
+      "width": 96,
+      "height": 36
+    },
+    {
+      "edge": "index-write-error",
+      "label": "raised indexing error · HTTP 500; original already written",
+      "x": 296,
+      "y": 464.5,
+      "width": 96,
+      "height": 47
+    },
+    {
+      "edge": "model-error",
+      "label": "missing key / provider failure · 503 for missing key; eligible errors retry fast",
+      "x": 310,
+      "y": 633.5,
+      "width": 124,
+      "height": 47
+    },
+    {
+      "edge": "upload-validation-error",
+      "label": "rejected type / size · HTTP 400",
+      "x": 296,
+      "y": 299,
+      "width": 96,
+      "height": 25
+    }
+  ],
+  "diagnostics": [],
+  "strategy": "split-lanes",
+  "candidates": [
+    {
+      "strategy": "ranked-lanes",
+      "reversals": 0,
+      "startLag": 0.2,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 1,
+      "maxLines": 4,
+      "minRatio": 1.8468085106382979,
+      "narrowCards": 0,
+      "score": 104.69,
+      "crossings": 0,
+      "bends": 9,
+      "length": 3468.5,
+      "stretch": 1.33,
+      "rejected": "composition/edge-label-shape"
+    },
+    {
+      "strategy": "aligned-handoffs",
+      "reversals": 0,
+      "startLag": 0.2,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 1,
+      "maxLines": 4,
+      "minRatio": 1.8468085106382979,
+      "narrowCards": 0,
+      "score": 86.29,
+      "crossings": 0,
+      "bends": 7,
+      "length": 2159.5,
+      "stretch": 1.04,
+      "rejected": "composition/edge-label-shape"
+    },
+    {
+      "strategy": "lanes-3",
+      "rejected": "workflow/vertical-stack-clearance"
+    },
+    {
+      "strategy": "lanes-4",
+      "rejected": "workflow/vertical-stack-clearance"
+    },
+    {
+      "strategy": "lane-bands",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "lane-columns",
+      "rejected": "composition/ambiguous-corridor"
+    },
+    {
+      "strategy": "lane-serpentine",
+      "reversals": 0,
+      "startLag": 0.2,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 130.91,
+      "crossings": 0,
+      "bends": 8,
+      "length": 3398,
+      "stretch": 1.69
+    },
+    {
+      "strategy": "lane-balanced",
+      "reversals": 0,
+      "startLag": 0.2,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 130.91,
+      "crossings": 0,
+      "bends": 8,
+      "length": 3398,
+      "stretch": 1.69
+    },
+    {
+      "strategy": "lane-directions",
+      "reversals": 0,
+      "startLag": 0.2,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 130.91,
+      "crossings": 0,
+      "bends": 8,
+      "length": 3398,
+      "stretch": 1.69
+    },
+    {
+      "strategy": "lane-staggered",
+      "reversals": 0,
+      "startLag": 0.2,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 130.91,
+      "crossings": 0,
+      "bends": 8,
+      "length": 3398,
+      "stretch": 1.69
+    },
+    {
+      "strategy": "lane-compact",
+      "reversals": 0,
+      "startLag": 0.2,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 130.91,
+      "crossings": 0,
+      "bends": 8,
+      "length": 3398,
+      "stretch": 1.69
+    },
+    {
+      "strategy": "single-column-rescue",
+      "reversals": 0,
+      "startLag": 0.2,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.74468085106383,
+      "narrowCards": 0,
+      "score": 113.77,
+      "crossings": 0,
+      "bends": 8,
+      "length": 3098,
+      "stretch": 1.9
+    },
+    {
+      "strategy": "split-lanes",
+      "reversals": 0,
+      "startLag": 0.2,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 104.45,
+      "crossings": 0,
+      "bends": 8,
+      "length": 2584,
+      "stretch": 1.11
+    }
+  ],
+  "panelSourceSha256": "023ad4c2ace9b7e2ffc7da4a8805abbdbd08f69d52db6c8358f71967e6f83bd7",
+  "qualityProfile": "showcase",
+  "generatedAtUtc": "2026-12-23T10:11:18Z",
+  "archifyCommand": [
+    "archify",
+    "validate",
+    "workflow",
+    ".archify/ragflow-20261110/panels/06-failure-outcomes.workflow.json",
+    "--json",
+    "--layout-json",
+    "--quality",
+    "showcase",
+    "--repo-root",
+    "."
+  ]
+}

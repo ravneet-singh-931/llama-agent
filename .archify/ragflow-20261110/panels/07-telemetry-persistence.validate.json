@@ -1,0 +1,515 @@
+{
+  "ok": true,
+  "diagram_type": "workflow",
+  "contract": "readable-v2",
+  "viewBox": [
+    1233,
+    1294
+  ],
+  "requiredViewBox": [
+    1233,
+    1294
+  ],
+  "columns": [
+    130,
+    250,
+    370,
+    490,
+    610,
+    730,
+    962,
+    1194,
+    1314,
+    1434,
+    1554
+  ],
+  "nodes": [
+    {
+      "id": "reply",
+      "lane": "caller",
+      "col": 9,
+      "x": 829,
+      "y": 76,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "id": "doc_route",
+      "lane": "api",
+      "col": 0,
+      "x": 453,
+      "y": 262,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "id": "answer_cache",
+      "lane": "api",
+      "col": 3,
+      "x": 829,
+      "y": 262,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "id": "runtime_profile",
+      "lane": "runtime",
+      "col": 4,
+      "x": 829,
+      "y": 448,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "id": "groq_answer",
+      "lane": "answer",
+      "col": 1,
+      "x": 453,
+      "y": 639.5,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "id": "answer_context",
+      "lane": "answer",
+      "col": 5,
+      "x": 829,
+      "y": 634,
+      "width": 200,
+      "height": 83
+    },
+    {
+      "id": "crag_check",
+      "lane": "answer",
+      "col": 6,
+      "x": 829,
+      "y": 765,
+      "width": 200,
+      "height": 83
+    },
+    {
+      "id": "citation_check",
+      "lane": "answer",
+      "col": 7,
+      "x": 453,
+      "y": 765,
+      "width": 200,
+      "height": 83
+    },
+    {
+      "id": "phoenix",
+      "lane": "signals",
+      "col": 2,
+      "x": 453,
+      "y": 982,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "id": "prometheus",
+      "lane": "signals",
+      "col": 8,
+      "x": 829,
+      "y": 962,
+      "width": 200,
+      "height": 112
+    },
+    {
+      "id": "neon",
+      "lane": "signals",
+      "col": 10,
+      "x": 829,
+      "y": 1122,
+      "width": 200,
+      "height": 72
+    }
+  ],
+  "edges": [
+    {
+      "id": "cache-telemetry",
+      "from": "answer_cache",
+      "to": "prometheus",
+      "points": [
+        [
+          1029,
+          298
+        ],
+        [
+          1193,
+          298
+        ],
+        [
+          1193,
+          1054
+        ],
+        [
+          1029,
+          1054
+        ]
+      ]
+    },
+    {
+      "id": "chat-history-mirror",
+      "from": "reply",
+      "to": "neon",
+      "points": [
+        [
+          1029,
+          112
+        ],
+        [
+          1205,
+          112
+        ],
+        [
+          1205,
+          1158
+        ],
+        [
+          1029,
+          1158
+        ]
+      ]
+    },
+    {
+      "id": "citation-telemetry",
+      "from": "citation_check",
+      "to": "prometheus",
+      "points": [
+        [
+          653,
+          806.5
+        ],
+        [
+          793,
+          806.5
+        ],
+        [
+          793,
+          1018
+        ],
+        [
+          829,
+          1018
+        ]
+      ]
+    },
+    {
+      "id": "crag-telemetry",
+      "from": "crag_check",
+      "to": "prometheus",
+      "points": [
+        [
+          1029,
+          806.5
+        ],
+        [
+          1157,
+          806.5
+        ],
+        [
+          1157,
+          982
+        ],
+        [
+          1029,
+          982
+        ]
+      ]
+    },
+    {
+      "id": "fastapi-trace",
+      "from": "doc_route",
+      "to": "phoenix",
+      "points": [
+        [
+          453,
+          298
+        ],
+        [
+          313,
+          298
+        ],
+        [
+          313,
+          1030
+        ],
+        [
+          453,
+          1030
+        ]
+      ]
+    },
+    {
+      "id": "llm-trace",
+      "from": "groq_answer",
+      "to": "phoenix",
+      "points": [
+        [
+          453,
+          675.5
+        ],
+        [
+          325,
+          675.5
+        ],
+        [
+          325,
+          1006
+        ],
+        [
+          453,
+          1006
+        ]
+      ]
+    },
+    {
+      "id": "retrieval-telemetry",
+      "from": "answer_context",
+      "to": "prometheus",
+      "points": [
+        [
+          1029,
+          675.5
+        ],
+        [
+          1169,
+          675.5
+        ],
+        [
+          1169,
+          1006
+        ],
+        [
+          1029,
+          1006
+        ]
+      ]
+    },
+    {
+      "id": "runtime-telemetry",
+      "from": "runtime_profile",
+      "to": "prometheus",
+      "points": [
+        [
+          1029,
+          484
+        ],
+        [
+          1181,
+          484
+        ],
+        [
+          1181,
+          1030
+        ],
+        [
+          1029,
+          1030
+        ]
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "edge": "cache-telemetry",
+      "label": "cache hit / miss / error",
+      "x": 1097,
+      "y": 301,
+      "width": 96,
+      "height": 25
+    },
+    {
+      "edge": "chat-history-mirror",
+      "label": "/chat history only · registered users",
+      "x": 1097,
+      "y": 115,
+      "width": 96,
+      "height": 36
+    },
+    {
+      "edge": "citation-telemetry",
+      "label": "valid / invalid / unsourced",
+      "x": 721,
+      "y": 809.5,
+      "width": 96,
+      "height": 36
+    },
+    {
+      "edge": "crag-telemetry",
+      "label": "supported / unsupported / unsure",
+      "x": 1097,
+      "y": 809.5,
+      "width": 96,
+      "height": 36
+    },
+    {
+      "edge": "fastapi-trace",
+      "label": "request span when configured",
+      "x": 385,
+      "y": 301,
+      "width": 96,
+      "height": 25
+    },
+    {
+      "edge": "llm-trace",
+      "label": "instrumented LLM call span",
+      "x": 385,
+      "y": 678.5,
+      "width": 96,
+      "height": 25
+    },
+    {
+      "edge": "retrieval-telemetry",
+      "label": "outcome · seconds · chunks",
+      "x": 1097,
+      "y": 678.5,
+      "width": 96,
+      "height": 25
+    },
+    {
+      "edge": "runtime-telemetry",
+      "label": "startup runtime-info gauge",
+      "x": 1097,
+      "y": 487,
+      "width": 96,
+      "height": 36
+    }
+  ],
+  "diagnostics": [],
+  "strategy": "lane-balanced",
+  "candidates": [
+    {
+      "strategy": "ranked-lanes",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "aligned-handoffs",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "lanes-3",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lanes-4",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-bands",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-columns",
+      "rejected": "composition/ambiguous-corridor"
+    },
+    {
+      "strategy": "lane-serpentine",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-balanced",
+      "reversals": 0,
+      "startLag": 0.09090909090909091,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 8,
+      "strips": 0,
+      "maxLines": 3,
+      "minRatio": 2.6666666666666665,
+      "narrowCards": 0,
+      "score": 100.41,
+      "crossings": 0,
+      "bends": 16,
+      "length": 6360,
+      "stretch": 1.48
+    },
+    {
+      "strategy": "lane-directions",
+      "reversals": 0,
+      "startLag": 0.18181818181818182,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 8,
+      "strips": 0,
+      "maxLines": 3,
+      "minRatio": 2.6666666666666665,
+      "narrowCards": 0,
+      "score": 115.97,
+      "crossings": 0,
+      "bends": 16,
+      "length": 6360,
+      "stretch": 1.48
+    },
+    {
+      "strategy": "lane-staggered",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-compact",
+      "reversals": 0,
+      "startLag": 0.18181818181818182,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 8,
+      "strips": 0,
+      "maxLines": 3,
+      "minRatio": 2.6666666666666665,
+      "narrowCards": 0,
+      "score": 115.97,
+      "crossings": 0,
+      "bends": 16,
+      "length": 6360,
+      "stretch": 1.48
+    },
+    {
+      "strategy": "single-column-rescue",
+      "reversals": 0,
+      "startLag": 0.09090909090909091,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 8,
+      "strips": 0,
+      "maxLines": 2,
+      "minRatio": 3.84,
+      "narrowCards": 0,
+      "score": 139.88,
+      "crossings": 0,
+      "bends": 16,
+      "length": 8706,
+      "stretch": 1.53
+    },
+    {
+      "strategy": "split-lanes",
+      "reversals": 0,
+      "startLag": 0.09090909090909091,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 8,
+      "strips": 0,
+      "maxLines": 3,
+      "minRatio": 2.6666666666666665,
+      "narrowCards": 0,
+      "score": 124.58,
+      "crossings": 0,
+      "bends": 16,
+      "length": 7714.5,
+      "stretch": 1.22
+    }
+  ],
+  "panelSourceSha256": "833405760d1841da6acfe2c4909e3d798647c4d2cb001e1ba6bd0de81aebf1ad",
+  "qualityProfile": "showcase",
+  "generatedAtUtc": "2026-12-23T10:11:23Z",
+  "archifyCommand": [
+    "archify",
+    "validate",
+    "workflow",
+    ".archify/ragflow-20261110/panels/07-telemetry-persistence.workflow.json",
+    "--json",
+    "--layout-json",
+    "--quality",
+    "showcase",
+    "--repo-root",
+    "."
+  ]
+}

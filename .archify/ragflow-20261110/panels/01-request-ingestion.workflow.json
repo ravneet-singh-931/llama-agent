@@ -1,0 +1,442 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "RAG Flow · 1/7 — Request & ingestion",
+    "subtitle": "Complete topology · panel 1 of 7 · identity, upload, cache, and request routing",
+    "output": "frontend/public/architecture/ragflow/panels/01-request-ingestion.html",
+    "animation": "trace",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/ravneet-singh-931/llama-agent",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "f37af039f0938455bf8441d28d3ef6a850c9662c"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "caller",
+      "label": "Browser · Documents + Chat"
+    },
+    {
+      "id": "api",
+      "label": "FastAPI · identity + document routing"
+    },
+    {
+      "id": "files",
+      "label": "Original uploads · per-owner filesystem"
+    },
+    {
+      "id": "runtime",
+      "label": "RAG runtime · selected at startup"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "upload_call",
+      "lane": "caller",
+      "type": "frontend",
+      "label": "Upload a document",
+      "sublabel": "POST /documents/upload",
+      "detail": "The upload endpoint accepts one multipart file. The API validates and stores the original under the caller-specific upload directory before asking the active RAG implementation to index it.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2602,
+          "end_line": 2655,
+          "label": "Upload endpoint"
+        }
+      ]
+    },
+    {
+      "id": "question_call",
+      "lane": "caller",
+      "type": "frontend",
+      "label": "Ask about an upload",
+      "sublabel": "/chat · /chat/stream · /documents/ask",
+      "detail": "The REST ask route calls the document answerer directly. Chat routes detect document questions and document-aware follow-ups before falling through to the general-agent path. POST /documents/search is the raw-retrieval alternative and does not generate a clean answer.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 1934,
+          "end_line": 1950,
+          "label": "Non-streaming chat route"
+        },
+        {
+          "path": "api.py",
+          "line": 2210,
+          "end_line": 2229,
+          "label": "Streaming document route"
+        },
+        {
+          "path": "api.py",
+          "line": 2662,
+          "end_line": 2683,
+          "label": "Raw search + ask endpoints"
+        }
+      ]
+    },
+    {
+      "id": "owner_scope",
+      "lane": "api",
+      "type": "security",
+      "label": "Resolve owner + scope RAG",
+      "sublabel": "JWT UUID or stable guest identity",
+      "detail": "_request_uid binds the authenticated user UUID or the per-browser guest cookie id. _user_rag wraps app.state.rag in ScopedDocumentStore, which passes the owner into add, search, list, cache, and document-read methods. Chroma is one shared collection with owner metadata and owner-prefixed IDs; query filters enforce per-request visibility rather than separate per-tenant collections.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 339,
+          "end_line": 355,
+          "label": "Request identity + scoped RAG"
+        },
+        {
+          "path": "modules/doc_identity.py",
+          "line": 61,
+          "end_line": 76,
+          "label": "Registered and guest identity"
+        },
+        {
+          "path": "modules/doc_scope.py",
+          "line": 137,
+          "end_line": 200,
+          "label": "Owner-bound store wrapper"
+        }
+      ]
+    },
+    {
+      "id": "upload_guard",
+      "lane": "api",
+      "type": "security",
+      "label": "Validate + sanitize upload",
+      "sublabel": "allowed type · 10 MB cap · safe name",
+      "detail": "The route reads the upload, checks allowed extension/content type and the 10 MB maximum, sanitizes the filename, then creates the owner-specific path. Invalid uploads return HTTP 400. The original is written before indexing starts.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2606,
+          "end_line": 2635,
+          "label": "Upload validation and path"
+        },
+        {
+          "path": "modules/security.py",
+          "line": 26,
+          "end_line": 35,
+          "label": "Upload limits + extensions"
+        },
+        {
+          "path": "modules/security.py",
+          "line": 89,
+          "end_line": 125,
+          "label": "Upload validation"
+        }
+      ]
+    },
+    {
+      "id": "doc_route",
+      "lane": "api",
+      "type": "backend",
+      "label": "Document intent route",
+      "sublabel": "answer_from_documents(query, owner RAG)",
+      "detail": "The /chat and /chat/stream paths call answer_from_documents for a recognized document question. Follow-ups concatenate the last document question with the new message before retrieval; this is not the OptimizedRAG history-rewrite feature. Inventory questions list indexed files without retrieval. Compare requests use a separate per-file retrieval path.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 1934,
+          "end_line": 1950,
+          "label": "Document question dispatch"
+        },
+        {
+          "path": "api.py",
+          "line": 2210,
+          "end_line": 2229,
+          "label": "Stream + follow-up dispatch"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 689,
+          "end_line": 711,
+          "label": "Answer and inventory paths"
+        }
+      ]
+    },
+    {
+      "id": "answer_cache",
+      "lane": "api",
+      "type": "database",
+      "label": "Owner-scoped answer cache",
+      "sublabel": "exact LRU → RAG-layer cache",
+      "detail": "Every document answer checks an in-process exact-query LRU first (256 entries, 600-second TTL), keyed by owner and that owner's upload generation. The second layer is exact-query in SimpleRAG and a Chroma semantic cache in OptimizedRAG. Semantic hits require cosine distance ≤ 0.05, identical number/year/quarter tokens, and the current answer version. Only usable answers are stored; a cache hit returns before fresh retrieval, CRAG, or citation checking.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 713,
+          "end_line": 753,
+          "label": "Two-layer document-answer cache"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 1200,
+          "end_line": 1285,
+          "label": "Semantic-cache match rules"
+        },
+        {
+          "path": "modules/prometheus_metrics.py",
+          "line": 491,
+          "end_line": 538,
+          "label": "Cache access telemetry"
+        }
+      ]
+    },
+    {
+      "id": "original_file",
+      "lane": "files",
+      "type": "database",
+      "label": "Original upload",
+      "sublabel": "uploads/<owner>/<safe filename>",
+      "detail": "The original is stored on the API filesystem and is read for indexing. The Render free-service filesystem is ephemeral; local Compose mounts ./uploads. Startup re-indexes files it can find, but that does not make a missing ephemeral original durable. The Chroma index is a separate persistence layer.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2632,
+          "end_line": 2648,
+          "label": "Owner path + write + index"
+        },
+        {
+          "path": "deploy/paas/README.md",
+          "line": 81,
+          "end_line": 84,
+          "label": "Documented ephemeral PaaS uploads"
+        },
+        {
+          "path": "docker-compose.yml",
+          "line": 185,
+          "end_line": 190,
+          "label": "Compose upload volume"
+        }
+      ]
+    },
+    {
+      "id": "runtime_profile",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Startup-selected RAG profile",
+      "sublabel": "USE_OPTIMIZED_RAG gates the pipeline",
+      "detail": "api.py enables OptimizedRAG only when USE_OPTIMIZED_RAG is true, 1, or yes; unset/false selects SimpleRAG. Compose and Kubernetes set it true. render.yaml declares CHROMA_SERVER_URL/TOKEN but does not declare USE_OPTIMIZED_RAG, so the repository alone cannot establish the live Render profile—read llama_agent_rag_runtime_info. If optimized initialization raises, startup logs the failure and falls back to SimpleRAG.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 548,
+          "end_line": 615,
+          "label": "Mode selection + runtime gauge"
+        },
+        {
+          "path": "docker-compose.yml",
+          "line": 167,
+          "end_line": 175,
+          "label": "Compose enables optimized mode"
+        },
+        {
+          "path": "render.yaml",
+          "line": 23,
+          "end_line": 41,
+          "label": "PaaS variables; flag omitted"
+        }
+      ]
+    },
+    {
+      "id": "simple_rag",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "SimpleRAG · keyword path",
+      "sublabel": "in-process list · fixed 500-char chunks",
+      "detail": "This is the real default when optimized mode is not enabled and the startup fallback after OptimizedRAG initialization errors. DocumentReader extracts supported files; SimpleRAG slices text into fixed 500-character chunks, keeps them in a process-local list, and scores keyword overlap plus filename tokens. It has no dense embeddings, BM25, cross-encoder, or shared Chroma index. If keyword search finds nothing but files exist, its context fallback can return the owner's document contents, capped at 8,000 characters.",
+      "sources": [
+        {
+          "path": "modules/rag.py",
+          "line": 135,
+          "end_line": 188,
+          "label": "SimpleRAG storage"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 222,
+          "end_line": 290,
+          "label": "Chunking + keyword retrieval"
+        },
+        {
+          "path": "api.py",
+          "line": 595,
+          "end_line": 605,
+          "label": "Startup fallback to SimpleRAG"
+        }
+      ]
+    },
+    {
+      "id": "optimized_index",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Optimized document indexing",
+      "sublabel": "sentence chunks · contextual summary opt-in",
+      "detail": "ContextualRetriever calls DocumentReader for supported TXT/MD/PY/JSON/CSV/PDF/DOCX files, splits on sentence boundaries to a target of about 1,000 characters, and upserts owner-prefixed chunks. RAG_CONTEXTUAL=1 optionally prepends an LLM-generated two-line document summary; default is off. The summary setting does not change the default chunker into fixed-width or hash embedding.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 621,
+          "end_line": 673,
+          "label": "Read, split, summarize, upsert"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 124,
+          "end_line": 174,
+          "label": "Sentence-boundary chunker"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 114,
+          "end_line": 132,
+          "label": "Supported document readers"
+        }
+      ]
+    },
+    {
+      "id": "reply",
+      "lane": "caller",
+      "type": "frontend",
+      "label": "Answer or visible fallback",
+      "sublabel": "cited reply · no-doc note · warning",
+      "detail": "The chat routes persist and return the document answer. /documents/ask returns JSON with query and answer. No-upload, model-unavailable, unverified, and invalid-citation outcomes remain visible rather than being presented as verified source support.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2673,
+          "end_line": 2683,
+          "label": "Document ask response"
+        },
+        {
+          "path": "api.py",
+          "line": 1936,
+          "end_line": 1950,
+          "label": "Chat response route"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 814,
+          "end_line": 822,
+          "label": "Final answer + citation path"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "upload-identity",
+      "from": "upload_call",
+      "to": "owner_scope",
+      "label": "optional auth / guest identity",
+      "role": "main",
+      "variant": "security",
+      "citations": [
+        {
+          "path": "api.py",
+          "line": 2602,
+          "end_line": 2611,
+          "label": "Upload identity"
+        },
+        {
+          "path": "modules/doc_identity.py",
+          "line": 66,
+          "end_line": 76,
+          "label": "Owner resolution"
+        }
+      ]
+    },
+    {
+      "id": "question-identity",
+      "from": "question_call",
+      "to": "owner_scope",
+      "label": "caller-owned RAG view",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "owner-upload-validate",
+      "from": "owner_scope",
+      "to": "upload_guard",
+      "label": "owner path + file checks",
+      "role": "main",
+      "variant": "security"
+    },
+    {
+      "id": "validated-original",
+      "from": "upload_guard",
+      "to": "original_file",
+      "label": "write sanitized original first",
+      "role": "main",
+      "variant": "emphasis",
+      "citations": [
+        {
+          "path": "api.py",
+          "line": 2613,
+          "end_line": 2648,
+          "label": "Validate, write, then index"
+        }
+      ]
+    },
+    {
+      "id": "original-simple-index",
+      "from": "original_file",
+      "to": "simple_rag",
+      "label": "index if SimpleRAG active",
+      "role": "branch",
+      "condition": "flag false / unset"
+    },
+    {
+      "id": "original-optimized-index",
+      "from": "original_file",
+      "to": "optimized_index",
+      "label": "index if OptimizedRAG active",
+      "role": "branch",
+      "condition": "USE_OPTIMIZED_RAG=true"
+    },
+    {
+      "id": "question-route",
+      "from": "owner_scope",
+      "to": "doc_route",
+      "label": "document intent / follow-up",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "route-cache",
+      "from": "doc_route",
+      "to": "answer_cache",
+      "label": "inventory bypasses retrieval",
+      "role": "main"
+    },
+    {
+      "id": "cache-hit-reply",
+      "from": "answer_cache",
+      "to": "reply",
+      "label": "usable cached answer",
+      "role": "branch",
+      "variant": "dashed",
+      "condition": "no fresh retrieval / checks"
+    },
+    {
+      "id": "cache-miss-profile",
+      "from": "answer_cache",
+      "to": "runtime_profile",
+      "label": "cache miss → retrieve",
+      "role": "main",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": []
+}

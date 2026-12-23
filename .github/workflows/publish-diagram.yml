@@ -8,6 +8,8 @@ on:
       - .github/workflows/publish-diagram.yml
       - frontend/public/architecture/hosted-topology.html
       - frontend/public/architecture/chat-stream.html
+      - frontend/public/architecture/ragflow.html
+      - frontend/public/architecture/ragflow/**
   workflow_dispatch:
 
 permissions:
@@ -35,6 +37,9 @@ jobs:
           mkdir -p _site
           cp frontend/public/architecture/hosted-topology.html _site/diagram.html
           cp frontend/public/architecture/chat-stream.html _site/chat-stream.html
+          cp frontend/public/architecture/ragflow.html _site/ragflow.html
+          mkdir -p _site/ragflow
+          cp -R frontend/public/architecture/ragflow/panels _site/ragflow/panels
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

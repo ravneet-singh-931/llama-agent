@@ -1,0 +1,375 @@
+{
+  "ok": true,
+  "diagram_type": "workflow",
+  "contract": "readable-v2",
+  "viewBox": [
+    1056,
+    633
+  ],
+  "requiredViewBox": [
+    1056,
+    633
+  ],
+  "columns": [
+    130,
+    362,
+    594,
+    714,
+    834
+  ],
+  "nodes": [
+    {
+      "id": "runtime_profile",
+      "lane": "runtime",
+      "col": 0,
+      "x": 440,
+      "y": 76,
+      "width": 200,
+      "height": 131
+    },
+    {
+      "id": "optimized_index",
+      "lane": "runtime",
+      "col": 1,
+      "x": 828,
+      "y": 100,
+      "width": 200,
+      "height": 83
+    },
+    {
+      "id": "optimized_search",
+      "lane": "runtime",
+      "col": 2,
+      "x": 828,
+      "y": 260.5,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "id": "simple_rag",
+      "lane": "runtime",
+      "col": 4,
+      "x": 440,
+      "y": 255,
+      "width": 200,
+      "height": 83
+    },
+    {
+      "id": "startup_fallback",
+      "lane": "exceptions",
+      "col": 3,
+      "x": 440,
+      "y": 452,
+      "width": 200,
+      "height": 81
+    }
+  ],
+  "edges": [
+    {
+      "id": "optimized-query-path",
+      "from": "runtime_profile",
+      "to": "optimized_search",
+      "points": [
+        [
+          640,
+          167.5
+        ],
+        [
+          780,
+          167.5
+        ],
+        [
+          780,
+          296.5
+        ],
+        [
+          828,
+          296.5
+        ]
+      ]
+    },
+    {
+      "id": "optimized-startup-error",
+      "from": "runtime_profile",
+      "to": "startup_fallback",
+      "points": [
+        [
+          440,
+          110
+        ],
+        [
+          288,
+          110
+        ],
+        [
+          288,
+          513
+        ],
+        [
+          440,
+          513
+        ]
+      ]
+    },
+    {
+      "id": "profile-to-optimized-index",
+      "from": "runtime_profile",
+      "to": "optimized_index",
+      "points": [
+        [
+          640,
+          110
+        ],
+        [
+          792,
+          110
+        ],
+        [
+          792,
+          141.5
+        ],
+        [
+          828,
+          141.5
+        ]
+      ]
+    },
+    {
+      "id": "simple-query-path",
+      "from": "runtime_profile",
+      "to": "simple_rag",
+      "points": [
+        [
+          440,
+          167.5
+        ],
+        [
+          312,
+          167.5
+        ],
+        [
+          312,
+          284.5
+        ],
+        [
+          440,
+          284.5
+        ]
+      ]
+    },
+    {
+      "id": "startup-degraded-mode",
+      "from": "startup_fallback",
+      "to": "simple_rag",
+      "points": [
+        [
+          440,
+          480.5
+        ],
+        [
+          300,
+          480.5
+        ],
+        [
+          300,
+          308.5
+        ],
+        [
+          440,
+          308.5
+        ]
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "edge": "optimized-query-path",
+      "label": "OptimizedRAG profile · initialized successfully",
+      "x": 708,
+      "y": 170.5,
+      "width": 96,
+      "height": 47
+    },
+    {
+      "edge": "optimized-startup-error",
+      "label": "configured Chroma init fails",
+      "x": 372,
+      "y": 113,
+      "width": 96,
+      "height": 36
+    },
+    {
+      "edge": "profile-to-optimized-index",
+      "label": "optimized ingest path · USE_OPTIMIZED_RAG=true",
+      "x": 708,
+      "y": 113,
+      "width": 96,
+      "height": 36
+    },
+    {
+      "edge": "simple-query-path",
+      "label": "SimpleRAG profile · USE_OPTIMIZED_RAG is not enabled",
+      "x": 372,
+      "y": 170.5,
+      "width": 96,
+      "height": 47
+    },
+    {
+      "edge": "startup-degraded-mode",
+      "label": "logs failure; uses SimpleRAG",
+      "x": 372,
+      "y": 483.5,
+      "width": 96,
+      "height": 25
+    }
+  ],
+  "diagnostics": [],
+  "strategy": "lane-serpentine",
+  "candidates": [
+    {
+      "strategy": "ranked-lanes",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "aligned-handoffs",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lanes-3",
+      "rejected": "composition/ambiguous-corridor"
+    },
+    {
+      "strategy": "lanes-4",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "lane-bands",
+      "rejected": "composition/ambiguous-corridor"
+    },
+    {
+      "strategy": "lane-columns",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "lane-serpentine",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 5,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 70.55,
+      "crossings": 0,
+      "bends": 10,
+      "length": 2068.5,
+      "stretch": 1.68
+    },
+    {
+      "strategy": "lane-balanced",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 5,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 70.55,
+      "crossings": 0,
+      "bends": 10,
+      "length": 2068.5,
+      "stretch": 1.68
+    },
+    {
+      "strategy": "lane-directions",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 5,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 70.55,
+      "crossings": 0,
+      "bends": 10,
+      "length": 2068.5,
+      "stretch": 1.68
+    },
+    {
+      "strategy": "lane-staggered",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 5,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 107.13,
+      "crossings": 0,
+      "bends": 10,
+      "length": 3278,
+      "stretch": 1.77
+    },
+    {
+      "strategy": "lane-compact",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 5,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 70.55,
+      "crossings": 0,
+      "bends": 10,
+      "length": 2068.5,
+      "stretch": 1.68
+    },
+    {
+      "strategy": "single-column-rescue",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 5,
+      "strips": 0,
+      "maxLines": 3,
+      "minRatio": 3.1666666666666665,
+      "narrowCards": 0,
+      "score": 92.07,
+      "crossings": 0,
+      "bends": 10,
+      "length": 3167.5,
+      "stretch": 2.29
+    },
+    {
+      "strategy": "split-lanes",
+      "rejected": "composition/proper-crossing"
+    }
+  ],
+  "panelSourceSha256": "b061406d128c384c46f914ea82d7f861a8a90c5ea273de8ba51099bae3f3f941",
+  "qualityProfile": "showcase",
+  "generatedAtUtc": "2026-12-23T10:10:42Z",
+  "archifyCommand": [
+    "archify",
+    "validate",
+    "workflow",
+    ".archify/ragflow-20261110/panels/02-runtime-selection.workflow.json",
+    "--json",
+    "--layout-json",
+    "--quality",
+    "showcase",
+    "--repo-root",
+    "."
+  ]
+}

@@ -1,0 +1,479 @@
+{
+  "ok": true,
+  "diagram_type": "workflow",
+  "contract": "readable-v2",
+  "viewBox": [
+    1188,
+    753
+  ],
+  "requiredViewBox": [
+    1188,
+    753
+  ],
+  "columns": [
+    130,
+    362,
+    594,
+    826,
+    1058
+  ],
+  "nodes": [
+    {
+      "id": "upload_call",
+      "lane": "caller",
+      "col": 0,
+      "x": 30,
+      "y": 68,
+      "width": 200,
+      "height": 69
+    },
+    {
+      "id": "question_call",
+      "lane": "caller",
+      "col": 1,
+      "x": 262,
+      "y": 68,
+      "width": 200,
+      "height": 69
+    },
+    {
+      "id": "reply",
+      "lane": "caller",
+      "col": 4,
+      "x": 958,
+      "y": 68,
+      "width": 200,
+      "height": 69
+    },
+    {
+      "id": "owner_scope",
+      "lane": "api",
+      "col": 1,
+      "x": 262,
+      "y": 249,
+      "width": 200,
+      "height": 69
+    },
+    {
+      "id": "upload_guard",
+      "lane": "api",
+      "col": 2,
+      "x": 494,
+      "y": 249,
+      "width": 200,
+      "height": 69
+    },
+    {
+      "id": "doc_route",
+      "lane": "api",
+      "col": 3,
+      "x": 726,
+      "y": 249,
+      "width": 200,
+      "height": 69
+    },
+    {
+      "id": "answer_cache",
+      "lane": "api",
+      "col": 4,
+      "x": 958,
+      "y": 249,
+      "width": 200,
+      "height": 69
+    },
+    {
+      "id": "original_file",
+      "lane": "files",
+      "col": 2,
+      "x": 494,
+      "y": 408,
+      "width": 200,
+      "height": 52
+    },
+    {
+      "id": "simple_rag",
+      "lane": "runtime",
+      "col": 2,
+      "x": 494,
+      "y": 583,
+      "width": 200,
+      "height": 86
+    },
+    {
+      "id": "optimized_index",
+      "lane": "runtime",
+      "col": 3,
+      "x": 726,
+      "y": 583,
+      "width": 200,
+      "height": 86
+    },
+    {
+      "id": "runtime_profile",
+      "lane": "runtime",
+      "col": 4,
+      "x": 958,
+      "y": 583,
+      "width": 200,
+      "height": 86
+    }
+  ],
+  "edges": [
+    {
+      "id": "cache-hit-reply",
+      "from": "answer_cache",
+      "to": "reply",
+      "points": [
+        [
+          1058,
+          249
+        ],
+        [
+          1058,
+          137
+        ]
+      ]
+    },
+    {
+      "id": "cache-miss-profile",
+      "from": "answer_cache",
+      "to": "runtime_profile",
+      "points": [
+        [
+          1058,
+          318
+        ],
+        [
+          1058,
+          583
+        ]
+      ]
+    },
+    {
+      "id": "original-optimized-index",
+      "from": "original_file",
+      "to": "optimized_index",
+      "points": [
+        [
+          694,
+          434
+        ],
+        [
+          826,
+          434
+        ],
+        [
+          826,
+          583
+        ]
+      ]
+    },
+    {
+      "id": "original-simple-index",
+      "from": "original_file",
+      "to": "simple_rag",
+      "points": [
+        [
+          594,
+          460
+        ],
+        [
+          594,
+          583
+        ]
+      ]
+    },
+    {
+      "id": "owner-upload-validate",
+      "from": "owner_scope",
+      "to": "upload_guard",
+      "points": [
+        [
+          362,
+          318
+        ],
+        [
+          362,
+          350
+        ],
+        [
+          478,
+          350
+        ],
+        [
+          478,
+          283.5
+        ],
+        [
+          494,
+          283.5
+        ]
+      ]
+    },
+    {
+      "id": "question-identity",
+      "from": "question_call",
+      "to": "owner_scope",
+      "points": [
+        [
+          362,
+          137
+        ],
+        [
+          362,
+          249
+        ]
+      ]
+    },
+    {
+      "id": "question-route",
+      "from": "owner_scope",
+      "to": "doc_route",
+      "points": [
+        [
+          398,
+          249
+        ],
+        [
+          398,
+          227
+        ],
+        [
+          826,
+          227
+        ],
+        [
+          826,
+          249
+        ]
+      ]
+    },
+    {
+      "id": "route-cache",
+      "from": "doc_route",
+      "to": "answer_cache",
+      "points": [
+        [
+          862,
+          249
+        ],
+        [
+          862,
+          233
+        ],
+        [
+          1034,
+          233
+        ],
+        [
+          1034,
+          249
+        ]
+      ]
+    },
+    {
+      "id": "upload-identity",
+      "from": "upload_call",
+      "to": "owner_scope",
+      "points": [
+        [
+          130,
+          137
+        ],
+        [
+          130,
+          179
+        ],
+        [
+          326,
+          179
+        ],
+        [
+          326,
+          249
+        ]
+      ]
+    },
+    {
+      "id": "validated-original",
+      "from": "upload_guard",
+      "to": "original_file",
+      "points": [
+        [
+          594,
+          318
+        ],
+        [
+          594,
+          408
+        ]
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "edge": "cache-hit-reply",
+      "label": "usable cached answer · no fresh retrieval / checks",
+      "x": 1114.2,
+      "y": 182,
+      "width": 96.39999999999999,
+      "height": 36
+    },
+    {
+      "edge": "cache-miss-profile",
+      "label": "cache miss → retrieve",
+      "x": 1058,
+      "y": 450.5,
+      "width": 110.8,
+      "height": 14
+    },
+    {
+      "edge": "original-optimized-index",
+      "label": "index if OptimizedRAG active · USE_OPTIMIZED_RAG=true",
+      "x": 889.4,
+      "y": 510.5,
+      "width": 110.8,
+      "height": 47
+    },
+    {
+      "edge": "original-simple-index",
+      "label": "index if SimpleRAG active · flag false / unset",
+      "x": 594,
+      "y": 521.5,
+      "width": 230.79999999999998,
+      "height": 14
+    },
+    {
+      "edge": "owner-upload-validate",
+      "label": "owner path + file checks",
+      "x": 291.4,
+      "y": 352,
+      "width": 125.19999999999999,
+      "height": 14
+    },
+    {
+      "edge": "question-identity",
+      "label": "caller-owned RAG view",
+      "x": 425.4,
+      "y": 193,
+      "width": 110.8,
+      "height": 14
+    },
+    {
+      "edge": "question-route",
+      "label": "document intent / follow-up",
+      "x": 612,
+      "y": 230,
+      "width": 139.6,
+      "height": 14
+    },
+    {
+      "edge": "route-cache",
+      "label": "inventory bypasses retrieval",
+      "x": 948,
+      "y": 225,
+      "width": 144.4,
+      "height": 14
+    },
+    {
+      "edge": "upload-identity",
+      "label": "optional auth / guest identity",
+      "x": 228,
+      "y": 182,
+      "width": 154,
+      "height": 14
+    },
+    {
+      "edge": "validated-original",
+      "label": "write sanitized original first",
+      "x": 679,
+      "y": 352,
+      "width": 154,
+      "height": 14
+    }
+  ],
+  "diagnostics": [],
+  "strategy": "aligned-handoffs",
+  "candidates": [
+    {
+      "strategy": "ranked-lanes",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "aligned-handoffs",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 10,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.3574468085106384,
+      "narrowCards": 0,
+      "score": 41.88,
+      "crossings": 0,
+      "bends": 10,
+      "length": 2197.5,
+      "stretch": 1.07
+    },
+    {
+      "strategy": "lanes-3",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lanes-4",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-bands",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-columns",
+      "rejected": "composition/ambiguous-corridor"
+    },
+    {
+      "strategy": "lane-serpentine",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-balanced",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-directions",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-staggered",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-compact",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "single-column-rescue",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "split-lanes",
+      "rejected": "composition/proper-crossing"
+    }
+  ],
+  "panelSourceSha256": "c607015ea22ec9ca163405fcb9910bf321c48ed603310facfde82c61c74169e4",
+  "qualityProfile": "showcase",
+  "generatedAtUtc": "2026-12-23T10:10:38Z",
+  "archifyCommand": [
+    "archify",
+    "validate",
+    "workflow",
+    ".archify/ragflow-20261110/panels/01-request-ingestion.workflow.json",
+    "--json",
+    "--layout-json",
+    "--quality",
+    "showcase",
+    "--repo-root",
+    "."
+  ]
+}

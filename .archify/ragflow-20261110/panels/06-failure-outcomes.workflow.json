@@ -1,0 +1,222 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "RAG Flow · 6/7 — Failure outcomes",
+    "subtitle": "Complete topology · panel 6 of 7 · upload, indexing, and model error responses",
+    "output": "frontend/public/architecture/ragflow/panels/06-failure-outcomes.html",
+    "animation": "trace",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/ravneet-singh-931/llama-agent",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "f37af039f0938455bf8441d28d3ef6a850c9662c"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "caller",
+      "label": "Browser · Documents + Chat"
+    },
+    {
+      "id": "api",
+      "label": "FastAPI · identity + document routing"
+    },
+    {
+      "id": "runtime",
+      "label": "RAG runtime · selected at startup"
+    },
+    {
+      "id": "answer",
+      "label": "Retrieved context · answer + checks"
+    },
+    {
+      "id": "exceptions",
+      "label": "Empty, degraded + error paths",
+      "variant": "exception"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "upload_guard",
+      "lane": "api",
+      "type": "security",
+      "label": "Validate + sanitize upload",
+      "sublabel": "allowed type · 10 MB cap · safe name",
+      "detail": "The route reads the upload, checks allowed extension/content type and the 10 MB maximum, sanitizes the filename, then creates the owner-specific path. Invalid uploads return HTTP 400. The original is written before indexing starts.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2606,
+          "end_line": 2635,
+          "label": "Upload validation and path"
+        },
+        {
+          "path": "modules/security.py",
+          "line": 26,
+          "end_line": 35,
+          "label": "Upload limits + extensions"
+        },
+        {
+          "path": "modules/security.py",
+          "line": 89,
+          "end_line": 125,
+          "label": "Upload validation"
+        }
+      ]
+    },
+    {
+      "id": "optimized_index",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Optimized document indexing",
+      "sublabel": "sentence chunks · contextual summary opt-in",
+      "detail": "ContextualRetriever calls DocumentReader for supported TXT/MD/PY/JSON/CSV/PDF/DOCX files, splits on sentence boundaries to a target of about 1,000 characters, and upserts owner-prefixed chunks. RAG_CONTEXTUAL=1 optionally prepends an LLM-generated two-line document summary; default is off. The summary setting does not change the default chunker into fixed-width or hash embedding.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 621,
+          "end_line": 673,
+          "label": "Read, split, summarize, upsert"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 124,
+          "end_line": 174,
+          "label": "Sentence-boundary chunker"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 114,
+          "end_line": 132,
+          "label": "Supported document readers"
+        }
+      ]
+    },
+    {
+      "id": "groq_answer",
+      "lane": "answer",
+      "type": "external",
+      "label": "Groq document answer",
+      "sublabel": "answer from excerpts · strong → fast fallback",
+      "detail": "The prompt says to use only retrieved excerpts and append the exact source filename + chunk to each factual sentence. The document-answer client calls the strong model tier and retries the fast tier for eligible availability/rate-limit failures; DOC_ANSWER_MAX_TOKENS defaults to 2,048. The client is InstrumentedGroqClient(component='doc_answer'), so LLM calls can emit model spans. Missing GROQ_API_KEY is rejected by the API with HTTP 503; errors and incomplete answers are not cached as usable answers.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 360,
+          "end_line": 381,
+          "label": "Model tier fallback + client"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 546,
+          "end_line": 587,
+          "label": "Excerpt-only answer prompt"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 323,
+          "end_line": 330,
+          "label": "Answer token budget"
+        }
+      ]
+    },
+    {
+      "id": "reply",
+      "lane": "caller",
+      "type": "frontend",
+      "label": "Answer or visible fallback",
+      "sublabel": "cited reply · no-doc note · warning",
+      "detail": "The chat routes persist and return the document answer. /documents/ask returns JSON with query and answer. No-upload, model-unavailable, unverified, and invalid-citation outcomes remain visible rather than being presented as verified source support.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2673,
+          "end_line": 2683,
+          "label": "Document ask response"
+        },
+        {
+          "path": "api.py",
+          "line": 1936,
+          "end_line": 1950,
+          "label": "Chat response route"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 814,
+          "end_line": 822,
+          "label": "Final answer + citation path"
+        }
+      ]
+    },
+    {
+      "id": "request_error",
+      "lane": "exceptions",
+      "type": "security",
+      "label": "Input / dependency errors",
+      "sublabel": "400 validation · 500 exception · model 503",
+      "detail": "Rejected uploads return HTTP 400; a raised indexing exception returns 500 after the original has been written. Reader methods can return an 'Error…' string rather than raise, and the upload route wraps that result in a status='success' response without inspecting it. Missing GROQ_API_KEY makes chat/document-answer endpoints return 503; eligible strong-tier provider failures retry on the fast tier.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2613,
+          "end_line": 2659,
+          "label": "Upload result + exception mapping"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 114,
+          "end_line": 132,
+          "label": "Reader error strings"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 360,
+          "end_line": 374,
+          "label": "Strong-to-fast fallback"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "upload-validation-error",
+      "from": "upload_guard",
+      "to": "request_error",
+      "label": "rejected type / size",
+      "role": "error",
+      "variant": "security",
+      "condition": "HTTP 400"
+    },
+    {
+      "id": "index-write-error",
+      "from": "optimized_index",
+      "to": "request_error",
+      "label": "raised indexing error",
+      "role": "error",
+      "condition": "HTTP 500; original already written"
+    },
+    {
+      "id": "model-error",
+      "from": "groq_answer",
+      "to": "request_error",
+      "label": "missing key / provider failure",
+      "role": "error",
+      "condition": "503 for missing key; eligible errors retry fast"
+    },
+    {
+      "id": "error-to-caller",
+      "from": "request_error",
+      "to": "reply",
+      "label": "HTTP error or visible answer warning",
+      "role": "error",
+      "variant": "dashed"
+    }
+  ],
+  "cards": []
+}
