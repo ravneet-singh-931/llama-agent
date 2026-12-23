@@ -1,0 +1,259 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "RAG Flow · 4/7 — Retrieval & ranking",
+    "subtitle": "Complete topology · panel 4 of 7 · conditional vector paths, BM25, fusion, and reranking",
+    "output": "frontend/public/architecture/ragflow/panels/04-retrieval-ranking.html",
+    "animation": "trace",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/ravneet-singh-931/llama-agent",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "f37af039f0938455bf8441d28d3ef6a850c9662c"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "runtime",
+      "label": "RAG runtime · selected at startup"
+    },
+    {
+      "id": "storage",
+      "label": "Vector index · conditional shared path"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "optimized_search",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Optimized hybrid search",
+      "sublabel": "owner-scoped vectors + local BM25 candidates",
+      "detail": "HybridSearcher asks the vector store for top-(2k) owner-filtered chunks and asks its per-process BM25 index for top-k keyword candidates. The BM25 index is loaded from the shared collection and refreshed after RAG_BM25_TTL (300 seconds by default); keyword candidates are filtered by owner before they are returned. Query decomposition can add up to three more searches when RAG_DECOMPOSE=1 (default off). The document-answer caller passes empty history here; chat follow-ups are expanded earlier by the API.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 207,
+          "end_line": 334,
+          "label": "BM25 + owner-filtered hybrid search"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 1498,
+          "end_line": 1535,
+          "label": "Production retrieve entry point"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 392,
+          "end_line": 434,
+          "label": "RAG retrieval call from Q&A"
+        }
+      ]
+    },
+    {
+      "id": "hybrid_fusion",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Fuse candidate rankings",
+      "sublabel": "0.7 vector + 0.3 BM25 · no cutoff",
+      "detail": "The vector top-(2k) set is unioned with BM25 top-k, BM25 scores are normalized, then the combined score is 0.3 × BM25 + 0.7 × vector similarity. If rank_bm25 or the index is unavailable, optimized search falls back to vector-only. There is no minimum retrieval-similarity threshold here: candidates are sorted and capped, not rejected by a relevance cutoff.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 252,
+          "end_line": 341,
+          "label": "Candidate union + weighted score"
+        }
+      ]
+    },
+    {
+      "id": "cross_encoder",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Cross-encoder rerank",
+      "sublabel": "INT8 ONNX · ms-marco MiniLM-L-6-v2",
+      "detail": "The Docker image pins and hash-checks the quantized ms-marco-MiniLM-L-6-v2 ONNX model; it runs on CPU through onnxruntime and returns sigmoid relevance scores from 0 to 1. The reranker sorts candidates and returns top-k; it applies no score threshold. If ONNX cannot load, it tries sentence-transformers, then the keyword reranker; a prediction error falls back to the original similarity ordering. The startup metric reports the backend actually selected.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 383,
+          "end_line": 552,
+          "label": "ONNX model + backend fallbacks"
+        },
+        {
+          "path": "scripts/download_reranker.py",
+          "line": 1,
+          "end_line": 30,
+          "label": "Pinned INT8 model + hashes"
+        },
+        {
+          "path": "Dockerfile",
+          "line": 92,
+          "end_line": 123,
+          "label": "Image model setup + rank smoke test"
+        }
+      ]
+    },
+    {
+      "id": "gateway",
+      "lane": "storage",
+      "type": "security",
+      "label": "Railway Bearer gateway",
+      "sublabel": "HTTPS API client → private Chroma network",
+      "detail": "For the hosted Railway route, get_vector_store creates a Chroma HttpClient with TLS and Authorization: Bearer <CHROMA_SERVER_TOKEN>; HTTPS requires the token. The public Nginx gateway validates the header and forwards to the private Chroma service, stripping the token upstream. Compose/Kubernetes can instead use their internal Chroma URL directly; the gateway is not a universal hop.",
+      "sources": [
+        {
+          "path": "modules/vector_store.py",
+          "line": 418,
+          "end_line": 481,
+          "label": "Configured HTTP client + Bearer"
+        },
+        {
+          "path": "deploy/paas/railway-chroma-gateway/nginx.conf.template",
+          "line": 16,
+          "end_line": 51,
+          "label": "Validate + proxy privately"
+        },
+        {
+          "path": "deploy/paas/railway-chroma/README.md",
+          "line": 57,
+          "end_line": 69,
+          "label": "Render-to-Railway setup"
+        }
+      ]
+    },
+    {
+      "id": "chroma_store",
+      "lane": "storage",
+      "type": "database",
+      "label": "Shared Chroma documents",
+      "sublabel": "cosine · file / owner / chunk metadata",
+      "detail": "VectorStore creates the documents collection with cosine distance and upserts file, owner, chunk index, total chunks, and source path in Chroma metadata. No custom embedding_function is passed: pinned ChromaDB 1.5.9's DefaultEmbeddingFunction delegates to ONNXMiniLM_L6_V2 (all-MiniLM-L6-v2), which the Dockerfile pre-warms. Railway's Chroma service is private and its volume persists the index across API restarts. This is not a PostgreSQL document-metadata write.",
+      "sources": [
+        {
+          "path": "modules/vector_store.py",
+          "line": 68,
+          "end_line": 73,
+          "label": "Collection + cosine space"
+        },
+        {
+          "path": "modules/vector_store.py",
+          "line": 139,
+          "end_line": 152,
+          "label": "Chunk metadata upsert"
+        },
+        {
+          "path": "Dockerfile",
+          "line": 106,
+          "end_line": 118,
+          "label": "Chroma ONNX model warm-up"
+        }
+      ]
+    },
+    {
+      "id": "local_store",
+      "lane": "storage",
+      "type": "database",
+      "label": "Local / dev vector store",
+      "sublabel": "PersistentClient when no remote URL",
+      "detail": "With no CHROMA_SERVER_URL, get_vector_store uses Chroma PersistentClient. If Chroma is not installed and no remote URL is configured, it returns KeywordStore. If a remote URL is configured but unavailable or unauthorized, get_vector_store raises instead of silently switching to local storage; API startup then follows its explicit SimpleRAG fallback.",
+      "sources": [
+        {
+          "path": "modules/vector_store.py",
+          "line": 418,
+          "end_line": 481,
+          "label": "Local and configured store selection"
+        },
+        {
+          "path": "api.py",
+          "line": 559,
+          "end_line": 605,
+          "label": "Optimized startup failure path"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "hybrid-vector-gateway",
+      "from": "optimized_search",
+      "to": "gateway",
+      "label": "owner-filtered vector query",
+      "role": "branch",
+      "condition": "Railway HTTPS URL"
+    },
+    {
+      "id": "hybrid-vector-shared",
+      "from": "optimized_search",
+      "to": "chroma_store",
+      "label": "vector query via internal URL",
+      "role": "branch",
+      "condition": "Compose / Kubernetes"
+    },
+    {
+      "id": "hybrid-vector-local",
+      "from": "optimized_search",
+      "to": "local_store",
+      "label": "PersistentClient query",
+      "role": "branch",
+      "condition": "CHROMA_SERVER_URL unset"
+    },
+    {
+      "id": "shared-vector-results",
+      "from": "chroma_store",
+      "to": "hybrid_fusion",
+      "label": "owner-filtered vector candidates",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "shared-bm25-refresh",
+      "from": "chroma_store",
+      "to": "optimized_search",
+      "label": "refresh process-local BM25 index",
+      "role": "async",
+      "variant": "dashed",
+      "condition": "initial build / every 300 seconds"
+    },
+    {
+      "id": "bm25-query",
+      "from": "optimized_search",
+      "to": "hybrid_fusion",
+      "label": "BM25 top-k keyword candidates",
+      "role": "branch"
+    },
+    {
+      "id": "local-vector-results",
+      "from": "local_store",
+      "to": "hybrid_fusion",
+      "label": "local vector candidates",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "fusion-to-cross-encoder",
+      "from": "hybrid_fusion",
+      "to": "cross_encoder",
+      "label": "0.7 vector + 0.3 BM25",
+      "role": "main"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Ranking is not a relevance gate",
+      "items": [
+        "Optimized retrieval unions top-(2k) vector candidates with top-k BM25; fusion is 0.7 vector + 0.3 BM25. BM25 refreshes every 300 seconds by default.",
+        "The ONNX cross-encoder reorders candidates; neither retrieval nor reranking drops results at a score threshold.",
+        "The semantic answer cache is the actual distance gate: cosine distance ≤0.05, matching number tokens, and the current answer version."
+      ]
+    }
+  ]
+}

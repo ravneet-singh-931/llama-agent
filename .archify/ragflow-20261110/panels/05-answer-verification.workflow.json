@@ -1,0 +1,449 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "RAG Flow · 5/7 — Answer & verification",
+    "subtitle": "Complete topology · panel 5 of 7 · context, checks, retries, and answer outcomes",
+    "output": "frontend/public/architecture/ragflow/panels/05-answer-verification.html",
+    "animation": "trace",
+    "visual_preset": "signal-flow",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/ravneet-singh-931/llama-agent",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "f37af039f0938455bf8441d28d3ef6a850c9662c"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "lanes": [
+    {
+      "id": "caller",
+      "label": "Browser · Documents + Chat"
+    },
+    {
+      "id": "runtime",
+      "label": "RAG runtime · selected at startup"
+    },
+    {
+      "id": "answer",
+      "label": "Retrieved context · answer + checks"
+    },
+    {
+      "id": "exceptions",
+      "label": "Empty, degraded + error paths",
+      "variant": "exception"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "simple_rag",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "SimpleRAG · keyword path",
+      "sublabel": "in-process list · fixed 500-char chunks",
+      "detail": "This is the real default when optimized mode is not enabled and the startup fallback after OptimizedRAG initialization errors. DocumentReader extracts supported files; SimpleRAG slices text into fixed 500-character chunks, keeps them in a process-local list, and scores keyword overlap plus filename tokens. It has no dense embeddings, BM25, cross-encoder, or shared Chroma index. If keyword search finds nothing but files exist, its context fallback can return the owner's document contents, capped at 8,000 characters.",
+      "sources": [
+        {
+          "path": "modules/rag.py",
+          "line": 135,
+          "end_line": 188,
+          "label": "SimpleRAG storage"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 222,
+          "end_line": 290,
+          "label": "Chunking + keyword retrieval"
+        },
+        {
+          "path": "api.py",
+          "line": 595,
+          "end_line": 605,
+          "label": "Startup fallback to SimpleRAG"
+        }
+      ]
+    },
+    {
+      "id": "optimized_search",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Optimized hybrid search",
+      "sublabel": "owner-scoped vectors + local BM25 candidates",
+      "detail": "HybridSearcher asks the vector store for top-(2k) owner-filtered chunks and asks its per-process BM25 index for top-k keyword candidates. The BM25 index is loaded from the shared collection and refreshed after RAG_BM25_TTL (300 seconds by default); keyword candidates are filtered by owner before they are returned. Query decomposition can add up to three more searches when RAG_DECOMPOSE=1 (default off). The document-answer caller passes empty history here; chat follow-ups are expanded earlier by the API.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 207,
+          "end_line": 334,
+          "label": "BM25 + owner-filtered hybrid search"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 1498,
+          "end_line": 1535,
+          "label": "Production retrieve entry point"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 392,
+          "end_line": 434,
+          "label": "RAG retrieval call from Q&A"
+        }
+      ]
+    },
+    {
+      "id": "hybrid_fusion",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Fuse candidate rankings",
+      "sublabel": "0.7 vector + 0.3 BM25 · no cutoff",
+      "detail": "The vector top-(2k) set is unioned with BM25 top-k, BM25 scores are normalized, then the combined score is 0.3 × BM25 + 0.7 × vector similarity. If rank_bm25 or the index is unavailable, optimized search falls back to vector-only. There is no minimum retrieval-similarity threshold here: candidates are sorted and capped, not rejected by a relevance cutoff.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 252,
+          "end_line": 341,
+          "label": "Candidate union + weighted score"
+        }
+      ]
+    },
+    {
+      "id": "cross_encoder",
+      "lane": "runtime",
+      "type": "backend",
+      "label": "Cross-encoder rerank",
+      "sublabel": "INT8 ONNX · ms-marco MiniLM-L-6-v2",
+      "detail": "The Docker image pins and hash-checks the quantized ms-marco-MiniLM-L-6-v2 ONNX model; it runs on CPU through onnxruntime and returns sigmoid relevance scores from 0 to 1. The reranker sorts candidates and returns top-k; it applies no score threshold. If ONNX cannot load, it tries sentence-transformers, then the keyword reranker; a prediction error falls back to the original similarity ordering. The startup metric reports the backend actually selected.",
+      "sources": [
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 383,
+          "end_line": 552,
+          "label": "ONNX model + backend fallbacks"
+        },
+        {
+          "path": "scripts/download_reranker.py",
+          "line": 1,
+          "end_line": 30,
+          "label": "Pinned INT8 model + hashes"
+        },
+        {
+          "path": "Dockerfile",
+          "line": 92,
+          "end_line": 123,
+          "label": "Image model setup + rank smoke test"
+        }
+      ]
+    },
+    {
+      "id": "answer_context",
+      "lane": "answer",
+      "type": "backend",
+      "label": "Assemble source-labeled context",
+      "sublabel": "up to 6 excerpts · file + chunk number",
+      "detail": "_retrieve_context asks for three times the final top-k, ranks the candidates and puts at most six excerpts into the answer prompt, each labeled with exact filename and chunk index. On empty/error retrieval it tries rag.get_context. OptimizedRAG returns a no-relevant-documents sentinel; SimpleRAG may fall back to the owner's full indexed content, capped at 8,000 characters. Retrieval metrics count the excerpts actually placed in context, not raw candidates.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 392,
+          "end_line": 438,
+          "label": "Top-k context + fallback"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 343,
+          "end_line": 359,
+          "label": "Ranked source labels"
+        },
+        {
+          "path": "modules/rag.py",
+          "line": 265,
+          "end_line": 290,
+          "label": "SimpleRAG no-match fallback"
+        }
+      ]
+    },
+    {
+      "id": "groq_answer",
+      "lane": "answer",
+      "type": "external",
+      "label": "Groq document answer",
+      "sublabel": "answer from excerpts · strong → fast fallback",
+      "detail": "The prompt says to use only retrieved excerpts and append the exact source filename + chunk to each factual sentence. The document-answer client calls the strong model tier and retries the fast tier for eligible availability/rate-limit failures; DOC_ANSWER_MAX_TOKENS defaults to 2,048. The client is InstrumentedGroqClient(component='doc_answer'), so LLM calls can emit model spans. Missing GROQ_API_KEY is rejected by the API with HTTP 503; errors and incomplete answers are not cached as usable answers.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 360,
+          "end_line": 381,
+          "label": "Model tier fallback + client"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 546,
+          "end_line": 587,
+          "label": "Excerpt-only answer prompt"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 323,
+          "end_line": 330,
+          "label": "Answer token budget"
+        }
+      ]
+    },
+    {
+      "id": "crag_check",
+      "lane": "answer",
+      "type": "security",
+      "label": "Corrective-RAG support check",
+      "sublabel": "post-draft · optimized mode · on by default",
+      "detail": "For a non-thin first answer, the document path calls OptimizedRAG.verify_answer when RAG_CRAG=1 (default). The fast-tier LLM checks factual claims against the same retrieved context. A missing verdict is recorded as unsure and treated as supported. Unsupported answers can trigger one reformulated retrieval; this runs after the answer draft, not before an agent handoff. SimpleRAG has no verifier and its scoped wrapper returns true.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 782,
+          "end_line": 820,
+          "label": "Answer check + retry decision"
+        },
+        {
+          "path": "modules/rag_optimizations.py",
+          "line": 1537,
+          "end_line": 1577,
+          "label": "CRAG verdict behavior"
+        },
+        {
+          "path": "modules/doc_scope.py",
+          "line": 202,
+          "end_line": 204,
+          "label": "No verifier in SimpleRAG"
+        }
+      ]
+    },
+    {
+      "id": "rewrite_retry",
+      "lane": "answer",
+      "type": "backend",
+      "label": "Reformulate + retry once",
+      "sublabel": "thin answer or unsupported claims",
+      "detail": "A fast-tier helper writes one more specific search query from the first context, then retrieval runs once more and the answer is still to the user's original question. The second context is combined with the first if it adds material. If the retry remains unsupported, the response carries a visible unverified note. Thin first answers skip the initial CRAG verdict but can still enter this path.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 456,
+          "end_line": 486,
+          "label": "Search-query reformulation"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 782,
+          "end_line": 820,
+          "label": "One second retrieval + answer"
+        }
+      ]
+    },
+    {
+      "id": "citation_check",
+      "lane": "answer",
+      "type": "security",
+      "label": "Check citation membership",
+      "sublabel": "file + chunk must be in supplied excerpts",
+      "detail": "The ordinary document-answer path checks that cited filenames and chunk numbers appeared in the excerpts. Invalid or missing citations append a visible warning and update Prometheus. This is citation membership, not semantic entailment. The dedicated multi-document comparison helper returns through its own prompt and does not call this checker.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 498,
+          "end_line": 544,
+          "label": "Citation membership check"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 589,
+          "end_line": 636,
+          "label": "Separate comparison answer path"
+        },
+        {
+          "path": "modules/prometheus_metrics.py",
+          "line": 485,
+          "end_line": 489,
+          "label": "Citation outcome counter"
+        }
+      ]
+    },
+    {
+      "id": "reply",
+      "lane": "caller",
+      "type": "frontend",
+      "label": "Answer or visible fallback",
+      "sublabel": "cited reply · no-doc note · warning",
+      "detail": "The chat routes persist and return the document answer. /documents/ask returns JSON with query and answer. No-upload, model-unavailable, unverified, and invalid-citation outcomes remain visible rather than being presented as verified source support.",
+      "sources": [
+        {
+          "path": "api.py",
+          "line": 2673,
+          "end_line": 2683,
+          "label": "Document ask response"
+        },
+        {
+          "path": "api.py",
+          "line": 1936,
+          "end_line": 1950,
+          "label": "Chat response route"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 814,
+          "end_line": 822,
+          "label": "Final answer + citation path"
+        }
+      ]
+    },
+    {
+      "id": "empty_path",
+      "lane": "exceptions",
+      "type": "backend",
+      "label": "No usable document context",
+      "sublabel": "friendly no-upload / retry message",
+      "detail": "When the owner has no indexed documents or context is empty, answer_from_documents returns the no-upload prompt instead of calling Groq. Retrieval exceptions first try rag.get_context; if that also returns empty, the same no-upload text can mask a retrieval failure. Optimized no-match context can be a 'No relevant documents' sentinel rather than an empty string.",
+      "sources": [
+        {
+          "path": "modules/doc_answers.py",
+          "line": 755,
+          "end_line": 763,
+          "label": "Empty context response"
+        },
+        {
+          "path": "modules/doc_answers.py",
+          "line": 392,
+          "end_line": 438,
+          "label": "Retrieval fallback"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "ranked-context",
+      "from": "cross_encoder",
+      "to": "answer_context",
+      "label": "ranked excerpts",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "simple-context",
+      "from": "simple_rag",
+      "to": "answer_context",
+      "label": "owner keyword results",
+      "role": "branch"
+    },
+    {
+      "id": "hybrid-to-cross-encoder",
+      "from": "optimized_search",
+      "to": "hybrid_fusion",
+      "label": "merge candidate sets",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "context-empty",
+      "from": "answer_context",
+      "to": "empty_path",
+      "label": "no usable context after fallback",
+      "role": "error"
+    },
+    {
+      "id": "context-to-groq",
+      "from": "answer_context",
+      "to": "groq_answer",
+      "label": "question + labeled excerpts",
+      "role": "main",
+      "variant": "emphasis"
+    },
+    {
+      "id": "empty-to-reply",
+      "from": "empty_path",
+      "to": "reply",
+      "label": "no-upload prompt / ask again",
+      "role": "error",
+      "variant": "dashed"
+    },
+    {
+      "id": "groq-to-crag",
+      "from": "groq_answer",
+      "to": "crag_check",
+      "label": "check draft against excerpts",
+      "role": "main",
+      "condition": "optimized · non-thin · RAG_CRAG=1"
+    },
+    {
+      "id": "groq-thin-retry",
+      "from": "groq_answer",
+      "to": "rewrite_retry",
+      "label": "thin answer; verifier skipped",
+      "role": "branch",
+      "condition": "second-pass search may run"
+    },
+    {
+      "id": "crag-retry",
+      "from": "crag_check",
+      "to": "rewrite_retry",
+      "label": "unsupported verdict",
+      "role": "error",
+      "variant": "security"
+    },
+    {
+      "id": "crag-citation",
+      "from": "crag_check",
+      "to": "citation_check",
+      "label": "supported or unsure",
+      "role": "main"
+    },
+    {
+      "id": "no-crag-citation",
+      "from": "groq_answer",
+      "to": "citation_check",
+      "label": "SimpleRAG / check disabled",
+      "role": "branch"
+    },
+    {
+      "id": "retry-simple",
+      "from": "rewrite_retry",
+      "to": "simple_rag",
+      "label": "re-query same runtime",
+      "role": "return",
+      "variant": "dashed",
+      "condition": "SimpleRAG profile"
+    },
+    {
+      "id": "retry-optimized",
+      "from": "rewrite_retry",
+      "to": "optimized_search",
+      "label": "re-query same runtime",
+      "role": "return",
+      "variant": "dashed",
+      "condition": "OptimizedRAG profile"
+    },
+    {
+      "id": "verified-citation-reply",
+      "from": "citation_check",
+      "to": "reply",
+      "label": "matched citations or visible note",
+      "role": "main",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Three distinct checks — not one grounding gate",
+      "items": [
+        "CRAG checks a generated answer against retrieved excerpts after the draft; a thin answer skips the verdict but can trigger a retry.",
+        "Citation validation checks file/chunk membership, not whether the cited text semantically entails the claim. Comparisons use a separate path.",
+        "modules/grounding.py checks numeric claims against agent tool results; it is not the document-RAG citation or CRAG check."
+      ]
+    }
+  ]
+}

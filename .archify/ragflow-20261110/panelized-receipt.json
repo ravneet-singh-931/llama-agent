@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 1,
+  "kind": "panelized-archify-workflow",
+  "status": "validated",
+  "master": {
+    "source": ".archify/ragflow-20261110/ragflow.workflow.json",
+    "sha256": "6ff7db56b46082ada12ca869924f6ce54ccec1e1211e3107b83e597debb1c461",
+    "repositoryRevision": "f37af039f0938455bf8441d28d3ef6a850c9662c",
+    "nodes": 28,
+    "relationships": 53,
+    "behaviorCards": 5,
+    "phases": 4,
+    "mainPathNodes": 13
+  },
+  "sourceSemantics": {
+    "mainPath": [
+      "question_call",
+      "owner_scope",
+      "doc_route",
+      "answer_cache",
+      "runtime_profile",
+      "optimized_search",
+      "hybrid_fusion",
+      "cross_encoder",
+      "answer_context",
+      "groq_answer",
+      "crag_check",
+      "citation_check",
+      "reply"
+    ],
+    "phases": [
+      {
+        "id": "intake",
+        "label": "1 · Upload + route",
+        "nodeIds": [
+          "upload_call",
+          "question_call",
+          "owner_scope",
+          "upload_guard",
+          "original_file",
+          "doc_route",
+          "answer_cache",
+          "runtime_profile"
+        ]
+      },
+      {
+        "id": "index-retrieval",
+        "label": "2 · Index + retrieve",
+        "nodeIds": [
+          "optimized_index",
+          "simple_rag",
+          "optimized_search",
+          "gateway",
+          "chroma_store",
+          "local_store",
+          "hybrid_fusion"
+        ]
+      },
+      {
+        "id": "answer-check",
+        "label": "3 · Answer + verify",
+        "nodeIds": [
+          "cross_encoder",
+          "answer_context",
+          "groq_answer",
+          "crag_check",
+          "rewrite_retry",
+          "citation_check"
+        ]
+      },
+      {
+        "id": "outcomes",
+        "label": "4 · Outcomes + telemetry",
+        "nodeIds": [
+          "reply",
+          "empty_path",
+          "startup_fallback",
+          "request_error",
+          "prometheus",
+          "phoenix",
+          "neon"
+        ]
+      }
+    ]
+  },
+  "presentation": {
+    "path": "frontend/public/architecture/ragflow.html",
+    "sha256": "9003fd02b4f100133ea504a1f61a9e693c9abb788f512c422f3e911770f1e33e",
+    "bytes": 22278,
+    "edgeCoverage": "every master edge appears in exactly one panel",
+    "nodeCoverage": "all master nodes appear; boundary nodes may repeat",
+    "behaviorCardCoverage": "every master note appears in exactly one panel",
+    "phaseCoverage": "master phase records are preserved verbatim in the receipt and displayed above the views",
+    "mainPathCoverage": "master mainPath order is preserved verbatim in the receipt and expandable page guide"
+  },
+  "showcase": {
+    "passed": 7,
+    "total": 7,
+    "contract": "readable-v2"
+  },
+  "panels": [
+    {
+      "id": "01-request-ingestion",
+      "showcase": "pass",
+      "contract": "readable-v2",
+      "panelSourceSha256": "c607015ea22ec9ca163405fcb9910bf321c48ed603310facfde82c61c74169e4",
+      "nodes": 11,
+      "edges": 10,
+      "viewBox": [
+        1188,
+        753
+      ],
+      "artifactSha256": "d3724ea3789b062675a30ff4eb267d8150ac52f96318eb37a44e9c1309874ab5",
+      "artifactBytes": 1250739,
+      "artifactCheck": {
+        "status": "pass",
+        "passed": 9,
+        "total": 9
+      }
+    },
+    {
+      "id": "02-runtime-selection",
+      "showcase": "pass",
+      "contract": "readable-v2",
+      "panelSourceSha256": "b061406d128c384c46f914ea82d7f861a8a90c5ea273de8ba51099bae3f3f941",
+      "nodes": 5,
+      "edges": 5,
+      "viewBox": [
+        1056,
+        633
+      ],
+      "artifactSha256": "707062ef630269a73f1fa354dcb9549b972f24c2622220dbfc472493bdb210aa",
+      "artifactBytes": 1223538,
+      "artifactCheck": {
+        "status": "pass",
+        "passed": 9,
+        "total": 9
+      }
+    },
+    {
+      "id": "03-index-storage",
+      "showcase": "pass",
+      "contract": "readable-v2",
+      "panelSourceSha256": "ed5f2e4c448c05cd705e12afb0befd78bee132b419c0ee4220e3c1b4d350660e",
+      "nodes": 4,
+      "edges": 4,
+      "viewBox": [
+        1075,
+        613
+      ],
+      "artifactSha256": "d665e2ce9076c2f0aac68a074a0bb80d5d0704303caa2df712163f5d5ec3075c",
+      "artifactBytes": 1218190,
+      "artifactCheck": {
+        "status": "pass",
+        "passed": 9,
+        "total": 9
+      }
+    },
+    {
+      "id": "04-retrieval-ranking",
+      "showcase": "pass",
+      "contract": "readable-v2",
+      "panelSourceSha256": "963e5d444e0c2d40a7955e1a59a090d3a4e9376714699aa53a0345c2a507ae9d",
+      "nodes": 6,
+      "edges": 8,
+      "viewBox": [
+        1092,
+        1027
+      ],
+      "artifactSha256": "d365de3acddb84391bb502c23a03b6a2c262764fb5e67fc6bb32e37aba404723",
+      "artifactBytes": 1228118,
+      "artifactCheck": {
+        "status": "pass",
+        "passed": 9,
+        "total": 9
+      }
+    },
+    {
+      "id": "05-answer-verification",
+      "showcase": "pass",
+      "contract": "readable-v2",
+      "panelSourceSha256": "41c058a29b0bf3557a9f5b525c1041ffdfd04868d4721c1fc08d0a21b963a6a3",
+      "nodes": 11,
+      "edges": 14,
+      "viewBox": [
+        1116,
+        1733
+      ],
+      "artifactSha256": "546ca8a583df81a390962e4072c460303e77d311134156c1eb7c1dd484d4a7d4",
+      "artifactBytes": 1255927,
+      "artifactCheck": {
+        "status": "pass",
+        "passed": 9,
+        "total": 9
+      }
+    },
+    {
+      "id": "06-failure-outcomes",
+      "showcase": "pass",
+      "contract": "readable-v2",
+      "panelSourceSha256": "023ad4c2ace9b7e2ffc7da4a8805abbdbd08f69d52db6c8358f71967e6f83bd7",
+      "nodes": 5,
+      "edges": 4,
+      "viewBox": [
+        800,
+        992
+      ],
+      "artifactSha256": "b36e8960f4a8bf97216ec21e5025a8bf89757660a6e3807314c34b31f47fd1b3",
+      "artifactBytes": 1223465,
+      "artifactCheck": {
+        "status": "pass",
+        "passed": 9,
+        "total": 9
+      }
+    },
+    {
+      "id": "07-telemetry-persistence",
+      "showcase": "pass",
+      "contract": "readable-v2",
+      "panelSourceSha256": "833405760d1841da6acfe2c4909e3d798647c4d2cb001e1ba6bd0de81aebf1ad",
+      "nodes": 11,
+      "edges": 8,
+      "viewBox": [
+        1233,
+        1294
+      ],
+      "artifactSha256": "0824d0132efeb5bf6453f5dd9c4ed0135450b9a1bda5d1fc07a84249accdd984",
+      "artifactBytes": 1253744,
+      "artifactCheck": {
+        "status": "pass",
+        "passed": 9,
+        "total": 9
+      }
+    }
+  ],
+  "browserVisualCheck": "not-run; Chrome/Chromium is unavailable in this environment"
+}

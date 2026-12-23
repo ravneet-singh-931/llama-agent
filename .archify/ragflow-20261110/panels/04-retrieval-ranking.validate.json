@@ -1,0 +1,413 @@
+{
+  "ok": true,
+  "diagram_type": "workflow",
+  "contract": "readable-v2",
+  "viewBox": [
+    1092,
+    1027
+  ],
+  "requiredViewBox": [
+    1092,
+    1027
+  ],
+  "columns": [
+    692,
+    692,
+    692,
+    692,
+    692,
+    692
+  ],
+  "nodes": [
+    {
+      "id": "optimized_search",
+      "lane": "runtime",
+      "col": 0,
+      "x": 552,
+      "y": 100,
+      "width": 280,
+      "height": 144
+    },
+    {
+      "id": "hybrid_fusion",
+      "lane": "runtime",
+      "col": 1,
+      "x": 552,
+      "y": 280,
+      "width": 280,
+      "height": 88
+    },
+    {
+      "id": "cross_encoder",
+      "lane": "runtime",
+      "col": 5,
+      "x": 552,
+      "y": 404,
+      "width": 280,
+      "height": 72
+    },
+    {
+      "id": "gateway",
+      "lane": "storage",
+      "col": 2,
+      "x": 552,
+      "y": 564,
+      "width": 280,
+      "height": 72
+    },
+    {
+      "id": "chroma_store",
+      "lane": "storage",
+      "col": 3,
+      "x": 552,
+      "y": 672,
+      "width": 280,
+      "height": 103
+    },
+    {
+      "id": "local_store",
+      "lane": "storage",
+      "col": 4,
+      "x": 552,
+      "y": 811,
+      "width": 280,
+      "height": 72
+    }
+  ],
+  "edges": [
+    {
+      "id": "bm25-query",
+      "from": "optimized_search",
+      "to": "hybrid_fusion",
+      "points": [
+        [
+          552,
+          198
+        ],
+        [
+          377,
+          198
+        ],
+        [
+          377,
+          300
+        ],
+        [
+          552,
+          300
+        ]
+      ]
+    },
+    {
+      "id": "fusion-to-cross-encoder",
+      "from": "hybrid_fusion",
+      "to": "cross_encoder",
+      "points": [
+        [
+          832,
+          324
+        ],
+        [
+          1002,
+          324
+        ],
+        [
+          1002,
+          440
+        ],
+        [
+          832,
+          440
+        ]
+      ]
+    },
+    {
+      "id": "hybrid-vector-gateway",
+      "from": "optimized_search",
+      "to": "gateway",
+      "points": [
+        [
+          832,
+          210
+        ],
+        [
+          1018,
+          210
+        ],
+        [
+          1018,
+          600
+        ],
+        [
+          832,
+          600
+        ]
+      ]
+    },
+    {
+      "id": "hybrid-vector-local",
+      "from": "optimized_search",
+      "to": "local_store",
+      "points": [
+        [
+          552,
+          151.5
+        ],
+        [
+          329,
+          151.5
+        ],
+        [
+          329,
+          862
+        ],
+        [
+          552,
+          862
+        ]
+      ]
+    },
+    {
+      "id": "hybrid-vector-shared",
+      "from": "optimized_search",
+      "to": "chroma_store",
+      "points": [
+        [
+          832,
+          158
+        ],
+        [
+          1034,
+          158
+        ],
+        [
+          1034,
+          692
+        ],
+        [
+          832,
+          692
+        ]
+      ]
+    },
+    {
+      "id": "local-vector-results",
+      "from": "local_store",
+      "to": "hybrid_fusion",
+      "points": [
+        [
+          552,
+          835
+        ],
+        [
+          345,
+          835
+        ],
+        [
+          345,
+          324
+        ],
+        [
+          552,
+          324
+        ]
+      ]
+    },
+    {
+      "id": "shared-bm25-refresh",
+      "from": "chroma_store",
+      "to": "optimized_search",
+      "points": [
+        [
+          832,
+          735.5
+        ],
+        [
+          1050,
+          735.5
+        ],
+        [
+          1050,
+          120
+        ],
+        [
+          832,
+          120
+        ]
+      ]
+    },
+    {
+      "id": "shared-vector-results",
+      "from": "chroma_store",
+      "to": "hybrid_fusion",
+      "points": [
+        [
+          552,
+          723.5
+        ],
+        [
+          361,
+          723.5
+        ],
+        [
+          361,
+          348
+        ],
+        [
+          552,
+          348
+        ]
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "edge": "bm25-query",
+      "label": "BM25 top-k keyword candidates",
+      "x": 479.5,
+      "y": 201,
+      "width": 105,
+      "height": 25
+    },
+    {
+      "edge": "fusion-to-cross-encoder",
+      "label": "0.7 vector + 0.3 BM25",
+      "x": 911.5,
+      "y": 327,
+      "width": 119,
+      "height": 14
+    },
+    {
+      "edge": "hybrid-vector-gateway",
+      "label": "owner-filtered vector query · Railway HTTPS URL",
+      "x": 902,
+      "y": 213,
+      "width": 100,
+      "height": 36
+    },
+    {
+      "edge": "hybrid-vector-local",
+      "label": "PersistentClient query · CHROMA_SERVER_URL unset",
+      "x": 467.5,
+      "y": 154.5,
+      "width": 129,
+      "height": 36
+    },
+    {
+      "edge": "hybrid-vector-shared",
+      "label": "vector query via internal URL · Compose / Kubernetes",
+      "x": 909,
+      "y": 161,
+      "width": 114,
+      "height": 36
+    },
+    {
+      "edge": "local-vector-results",
+      "label": "local vector candidates",
+      "x": 467.5,
+      "y": 838,
+      "width": 129,
+      "height": 14
+    },
+    {
+      "edge": "shared-bm25-refresh",
+      "label": "refresh process-local BM25 index · initial build / every 300 seconds",
+      "x": 914,
+      "y": 738.5,
+      "width": 124,
+      "height": 47
+    },
+    {
+      "edge": "shared-vector-results",
+      "label": "owner-filtered vector candidates",
+      "x": 482,
+      "y": 726.5,
+      "width": 100,
+      "height": 25
+    }
+  ],
+  "diagnostics": [],
+  "strategy": "single-column-rescue",
+  "candidates": [
+    {
+      "strategy": "ranked-lanes",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "aligned-handoffs",
+      "rejected": "workflow/solver-budget-exhausted"
+    },
+    {
+      "strategy": "lanes-3",
+      "rejected": "composition/ambiguous-corridor"
+    },
+    {
+      "strategy": "lanes-4",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-bands",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-columns",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-serpentine",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "lane-balanced",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "lane-directions",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "lane-staggered",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-compact",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "single-column-rescue",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 8,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.6382978723404253,
+      "narrowCards": 0,
+      "score": 82.74,
+      "crossings": 0,
+      "bends": 16,
+      "length": 6498.5,
+      "stretch": 1.94
+    },
+    {
+      "strategy": "split-lanes",
+      "rejected": "composition/proper-crossing"
+    }
+  ],
+  "panelSourceSha256": "963e5d444e0c2d40a7955e1a59a090d3a4e9376714699aa53a0345c2a507ae9d",
+  "qualityProfile": "showcase",
+  "generatedAtUtc": "2026-12-23T10:10:58Z",
+  "archifyCommand": [
+    "archify",
+    "validate",
+    "workflow",
+    ".archify/ragflow-20261110/panels/04-retrieval-ranking.workflow.json",
+    "--json",
+    "--layout-json",
+    "--quality",
+    "showcase",
+    "--repo-root",
+    "."
+  ]
+}

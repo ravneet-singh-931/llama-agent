@@ -1,0 +1,310 @@
+{
+  "schemaVersion": 1,
+  "master": "ragflow.workflow.json",
+  "masterSha256": "6ff7db56b46082ada12ca869924f6ce54ccec1e1211e3107b83e597debb1c461",
+  "topology": {
+    "uniqueNodes": 28,
+    "relationships": 53
+  },
+  "masterSemantics": {
+    "mainPath": [
+      "question_call",
+      "owner_scope",
+      "doc_route",
+      "answer_cache",
+      "runtime_profile",
+      "optimized_search",
+      "hybrid_fusion",
+      "cross_encoder",
+      "answer_context",
+      "groq_answer",
+      "crag_check",
+      "citation_check",
+      "reply"
+    ],
+    "phases": [
+      {
+        "id": "intake",
+        "label": "1 · Upload + route",
+        "nodeIds": [
+          "upload_call",
+          "question_call",
+          "owner_scope",
+          "upload_guard",
+          "original_file",
+          "doc_route",
+          "answer_cache",
+          "runtime_profile"
+        ]
+      },
+      {
+        "id": "index-retrieval",
+        "label": "2 · Index + retrieve",
+        "nodeIds": [
+          "optimized_index",
+          "simple_rag",
+          "optimized_search",
+          "gateway",
+          "chroma_store",
+          "local_store",
+          "hybrid_fusion"
+        ]
+      },
+      {
+        "id": "answer-check",
+        "label": "3 · Answer + verify",
+        "nodeIds": [
+          "cross_encoder",
+          "answer_context",
+          "groq_answer",
+          "crag_check",
+          "rewrite_retry",
+          "citation_check"
+        ]
+      },
+      {
+        "id": "outcomes",
+        "label": "4 · Outcomes + telemetry",
+        "nodeIds": [
+          "reply",
+          "empty_path",
+          "startup_fallback",
+          "request_error",
+          "prometheus",
+          "phoenix",
+          "neon"
+        ]
+      }
+    ]
+  },
+  "partition": {
+    "edgeAssignment": "exactly once",
+    "nodeAssignment": "at least once; shared boundary nodes repeat across panels",
+    "behaviorCardAssignment": "exactly once",
+    "mainPathAndPhases": "preserved verbatim in masterSemantics; not passed to sub-view layout solver",
+    "panelizedSourceRemainsAuthoritative": true
+  },
+  "panels": [
+    {
+      "id": "01-request-ingestion",
+      "title": "RAG Flow · 1/7 — Request & ingestion",
+      "source": "panels/01-request-ingestion.workflow.json",
+      "sourceSha256": "c607015ea22ec9ca163405fcb9910bf321c48ed603310facfde82c61c74169e4",
+      "artifact": "frontend/public/architecture/ragflow/panels/01-request-ingestion.html",
+      "nodeIds": [
+        "upload_call",
+        "question_call",
+        "owner_scope",
+        "upload_guard",
+        "doc_route",
+        "answer_cache",
+        "original_file",
+        "runtime_profile",
+        "simple_rag",
+        "optimized_index",
+        "reply"
+      ],
+      "edgeIds": [
+        "upload-identity",
+        "question-identity",
+        "owner-upload-validate",
+        "validated-original",
+        "original-simple-index",
+        "original-optimized-index",
+        "question-route",
+        "route-cache",
+        "cache-hit-reply",
+        "cache-miss-profile"
+      ],
+      "cardIndices": [],
+      "nodes": 11,
+      "edges": 10,
+      "cards": 0
+    },
+    {
+      "id": "02-runtime-selection",
+      "title": "RAG Flow · 2/7 — Runtime selection",
+      "source": "panels/02-runtime-selection.workflow.json",
+      "sourceSha256": "b061406d128c384c46f914ea82d7f861a8a90c5ea273de8ba51099bae3f3f941",
+      "artifact": "frontend/public/architecture/ragflow/panels/02-runtime-selection.html",
+      "nodeIds": [
+        "runtime_profile",
+        "simple_rag",
+        "optimized_index",
+        "optimized_search",
+        "startup_fallback"
+      ],
+      "edgeIds": [
+        "simple-query-path",
+        "optimized-query-path",
+        "optimized-startup-error",
+        "startup-degraded-mode",
+        "profile-to-optimized-index"
+      ],
+      "cardIndices": [
+        0
+      ],
+      "nodes": 5,
+      "edges": 5,
+      "cards": 1
+    },
+    {
+      "id": "03-index-storage",
+      "title": "RAG Flow · 3/7 — Index writes & vector stores",
+      "source": "panels/03-index-storage.workflow.json",
+      "sourceSha256": "ed5f2e4c448c05cd705e12afb0befd78bee132b419c0ee4220e3c1b4d350660e",
+      "artifact": "frontend/public/architecture/ragflow/panels/03-index-storage.html",
+      "nodeIds": [
+        "optimized_index",
+        "gateway",
+        "chroma_store",
+        "local_store"
+      ],
+      "edgeIds": [
+        "optimized-upsert-gateway",
+        "optimized-upsert-shared",
+        "optimized-upsert-local",
+        "gateway-private-chroma"
+      ],
+      "cardIndices": [
+        1
+      ],
+      "nodes": 4,
+      "edges": 4,
+      "cards": 1
+    },
+    {
+      "id": "04-retrieval-ranking",
+      "title": "RAG Flow · 4/7 — Retrieval & ranking",
+      "source": "panels/04-retrieval-ranking.workflow.json",
+      "sourceSha256": "963e5d444e0c2d40a7955e1a59a090d3a4e9376714699aa53a0345c2a507ae9d",
+      "artifact": "frontend/public/architecture/ragflow/panels/04-retrieval-ranking.html",
+      "nodeIds": [
+        "optimized_search",
+        "hybrid_fusion",
+        "cross_encoder",
+        "gateway",
+        "chroma_store",
+        "local_store"
+      ],
+      "edgeIds": [
+        "hybrid-vector-gateway",
+        "hybrid-vector-shared",
+        "hybrid-vector-local",
+        "shared-vector-results",
+        "shared-bm25-refresh",
+        "bm25-query",
+        "local-vector-results",
+        "fusion-to-cross-encoder"
+      ],
+      "cardIndices": [
+        2
+      ],
+      "nodes": 6,
+      "edges": 8,
+      "cards": 1
+    },
+    {
+      "id": "05-answer-verification",
+      "title": "RAG Flow · 5/7 — Answer & verification",
+      "source": "panels/05-answer-verification.workflow.json",
+      "sourceSha256": "41c058a29b0bf3557a9f5b525c1041ffdfd04868d4721c1fc08d0a21b963a6a3",
+      "artifact": "frontend/public/architecture/ragflow/panels/05-answer-verification.html",
+      "nodeIds": [
+        "simple_rag",
+        "optimized_search",
+        "hybrid_fusion",
+        "cross_encoder",
+        "answer_context",
+        "groq_answer",
+        "crag_check",
+        "rewrite_retry",
+        "citation_check",
+        "reply",
+        "empty_path"
+      ],
+      "edgeIds": [
+        "ranked-context",
+        "simple-context",
+        "hybrid-to-cross-encoder",
+        "context-empty",
+        "context-to-groq",
+        "empty-to-reply",
+        "groq-to-crag",
+        "groq-thin-retry",
+        "crag-retry",
+        "crag-citation",
+        "no-crag-citation",
+        "retry-simple",
+        "retry-optimized",
+        "verified-citation-reply"
+      ],
+      "cardIndices": [
+        3
+      ],
+      "nodes": 11,
+      "edges": 14,
+      "cards": 1
+    },
+    {
+      "id": "06-failure-outcomes",
+      "title": "RAG Flow · 6/7 — Failure outcomes",
+      "source": "panels/06-failure-outcomes.workflow.json",
+      "sourceSha256": "023ad4c2ace9b7e2ffc7da4a8805abbdbd08f69d52db6c8358f71967e6f83bd7",
+      "artifact": "frontend/public/architecture/ragflow/panels/06-failure-outcomes.html",
+      "nodeIds": [
+        "upload_guard",
+        "optimized_index",
+        "groq_answer",
+        "reply",
+        "request_error"
+      ],
+      "edgeIds": [
+        "upload-validation-error",
+        "index-write-error",
+        "model-error",
+        "error-to-caller"
+      ],
+      "cardIndices": [],
+      "nodes": 5,
+      "edges": 4,
+      "cards": 0
+    },
+    {
+      "id": "07-telemetry-persistence",
+      "title": "RAG Flow · 7/7 — Telemetry & persistence",
+      "source": "panels/07-telemetry-persistence.workflow.json",
+      "sourceSha256": "833405760d1841da6acfe2c4909e3d798647c4d2cb001e1ba6bd0de81aebf1ad",
+      "artifact": "frontend/public/architecture/ragflow/panels/07-telemetry-persistence.html",
+      "nodeIds": [
+        "doc_route",
+        "answer_cache",
+        "runtime_profile",
+        "answer_context",
+        "groq_answer",
+        "crag_check",
+        "citation_check",
+        "reply",
+        "prometheus",
+        "phoenix",
+        "neon"
+      ],
+      "edgeIds": [
+        "retrieval-telemetry",
+        "cache-telemetry",
+        "crag-telemetry",
+        "citation-telemetry",
+        "runtime-telemetry",
+        "fastapi-trace",
+        "llm-trace",
+        "chat-history-mirror"
+      ],
+      "cardIndices": [
+        4
+      ],
+      "nodes": 11,
+      "edges": 8,
+      "cards": 1
+    }
+  ]
+}

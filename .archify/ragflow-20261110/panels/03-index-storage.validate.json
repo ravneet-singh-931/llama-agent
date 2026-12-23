@@ -1,0 +1,360 @@
+{
+  "ok": true,
+  "diagram_type": "workflow",
+  "contract": "readable-v2",
+  "viewBox": [
+    1075,
+    613
+  ],
+  "requiredViewBox": [
+    1075,
+    613
+  ],
+  "columns": [
+    130,
+    250,
+    482,
+    714
+  ],
+  "nodes": [
+    {
+      "id": "optimized_index",
+      "lane": "runtime",
+      "col": 0,
+      "x": 447,
+      "y": 76,
+      "width": 200,
+      "height": 131
+    },
+    {
+      "id": "gateway",
+      "lane": "storage",
+      "col": 1,
+      "x": 447,
+      "y": 321,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "id": "local_store",
+      "lane": "storage",
+      "col": 2,
+      "x": 847,
+      "y": 321,
+      "width": 200,
+      "height": 72
+    },
+    {
+      "id": "chroma_store",
+      "lane": "storage",
+      "col": 3,
+      "x": 847,
+      "y": 441,
+      "width": 200,
+      "height": 72
+    }
+  ],
+  "edges": [
+    {
+      "id": "gateway-private-chroma",
+      "from": "gateway",
+      "to": "chroma_store",
+      "points": [
+        [
+          647,
+          357
+        ],
+        [
+          787,
+          357
+        ],
+        [
+          787,
+          489
+        ],
+        [
+          847,
+          489
+        ]
+      ]
+    },
+    {
+      "id": "optimized-upsert-gateway",
+      "from": "optimized_index",
+      "to": "gateway",
+      "points": [
+        [
+          447,
+          141.5
+        ],
+        [
+          319,
+          141.5
+        ],
+        [
+          319,
+          357
+        ],
+        [
+          447,
+          357
+        ]
+      ]
+    },
+    {
+      "id": "optimized-upsert-local",
+      "from": "optimized_index",
+      "to": "local_store",
+      "points": [
+        [
+          647,
+          110
+        ],
+        [
+          811,
+          110
+        ],
+        [
+          811,
+          357
+        ],
+        [
+          847,
+          357
+        ]
+      ]
+    },
+    {
+      "id": "optimized-upsert-shared",
+      "from": "optimized_index",
+      "to": "chroma_store",
+      "points": [
+        [
+          647,
+          167.5
+        ],
+        [
+          799,
+          167.5
+        ],
+        [
+          799,
+          465
+        ],
+        [
+          847,
+          465
+        ]
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "edge": "gateway-private-chroma",
+      "label": "validated Bearer → private service",
+      "x": 715,
+      "y": 360,
+      "width": 96,
+      "height": 36
+    },
+    {
+      "edge": "optimized-upsert-gateway",
+      "label": "upsert owner-tagged chunks · Railway HTTPS URL",
+      "x": 379,
+      "y": 144.5,
+      "width": 96,
+      "height": 47
+    },
+    {
+      "edge": "optimized-upsert-local",
+      "label": "PersistentClient path · CHROMA_SERVER_URL unset",
+      "x": 715,
+      "y": 113,
+      "width": 96,
+      "height": 36
+    },
+    {
+      "edge": "optimized-upsert-shared",
+      "label": "upsert via internal Chroma URL · Compose / Kubernetes",
+      "x": 715,
+      "y": 170.5,
+      "width": 96,
+      "height": 47
+    }
+  ],
+  "diagnostics": [],
+  "strategy": "lane-serpentine",
+  "candidates": [
+    {
+      "strategy": "ranked-lanes",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 3,
+      "minRatio": 2.9444444444444446,
+      "narrowCards": 0,
+      "score": 90.07,
+      "crossings": 0,
+      "bends": 9,
+      "length": 3134,
+      "stretch": 1.5
+    },
+    {
+      "strategy": "aligned-handoffs",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 3,
+      "minRatio": 2.9444444444444446,
+      "narrowCards": 0,
+      "score": 77.55,
+      "crossings": 0,
+      "bends": 7,
+      "length": 2630.8,
+      "stretch": 1.63
+    },
+    {
+      "strategy": "lanes-3",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "lanes-4",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "lane-bands",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "lane-columns",
+      "rejected": "workflow/sublabel-readability"
+    },
+    {
+      "strategy": "lane-serpentine",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 66.7,
+      "crossings": 0,
+      "bends": 8,
+      "length": 1748,
+      "stretch": 1.17
+    },
+    {
+      "strategy": "lane-balanced",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 79.79,
+      "crossings": 0,
+      "bends": 8,
+      "length": 1883,
+      "stretch": 1.4
+    },
+    {
+      "strategy": "lane-directions",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 80.99,
+      "crossings": 0,
+      "bends": 8,
+      "length": 1769,
+      "stretch": 1.43
+    },
+    {
+      "strategy": "lane-staggered",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 86.62,
+      "crossings": 0,
+      "bends": 8,
+      "length": 2066,
+      "stretch": 1.14
+    },
+    {
+      "strategy": "lane-compact",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 4,
+      "minRatio": 2.0425531914893615,
+      "narrowCards": 0,
+      "score": 79.79,
+      "crossings": 0,
+      "bends": 8,
+      "length": 1883,
+      "stretch": 1.4
+    },
+    {
+      "strategy": "single-column-rescue",
+      "reversals": 0,
+      "startLag": 0,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 4,
+      "strips": 0,
+      "maxLines": 3,
+      "minRatio": 3.1666666666666665,
+      "narrowCards": 0,
+      "score": 91.71,
+      "crossings": 0,
+      "bends": 8,
+      "length": 2490.5,
+      "stretch": 2.29
+    },
+    {
+      "strategy": "split-lanes",
+      "rejected": "composition/proper-crossing"
+    }
+  ],
+  "panelSourceSha256": "ed5f2e4c448c05cd705e12afb0befd78bee132b419c0ee4220e3c1b4d350660e",
+  "qualityProfile": "showcase",
+  "generatedAtUtc": "2026-12-23T10:10:43Z",
+  "archifyCommand": [
+    "archify",
+    "validate",
+    "workflow",
+    ".archify/ragflow-20261110/panels/03-index-storage.workflow.json",
+    "--json",
+    "--layout-json",
+    "--quality",
+    "showcase",
+    "--repo-root",
+    "."
+  ]
+}

@@ -1,0 +1,649 @@
+{
+  "ok": true,
+  "diagram_type": "workflow",
+  "contract": "readable-v2",
+  "viewBox": [
+    1116,
+    1733
+  ],
+  "requiredViewBox": [
+    1116,
+    1733
+  ],
+  "columns": [
+    721,
+    721,
+    721,
+    721,
+    721,
+    721,
+    721,
+    721,
+    721,
+    721,
+    721
+  ],
+  "nodes": [
+    {
+      "id": "reply",
+      "lane": "caller",
+      "col": 8,
+      "x": 581,
+      "y": 100,
+      "width": 280,
+      "height": 72
+    },
+    {
+      "id": "simple_rag",
+      "lane": "runtime",
+      "col": 0,
+      "x": 581,
+      "y": 260,
+      "width": 280,
+      "height": 72
+    },
+    {
+      "id": "cross_encoder",
+      "lane": "runtime",
+      "col": 1,
+      "x": 581,
+      "y": 368,
+      "width": 280,
+      "height": 72
+    },
+    {
+      "id": "optimized_search",
+      "lane": "runtime",
+      "col": 9,
+      "x": 581,
+      "y": 476,
+      "width": 280,
+      "height": 72
+    },
+    {
+      "id": "hybrid_fusion",
+      "lane": "runtime",
+      "col": 10,
+      "x": 581,
+      "y": 584,
+      "width": 280,
+      "height": 72
+    },
+    {
+      "id": "answer_context",
+      "lane": "answer",
+      "col": 2,
+      "x": 581,
+      "y": 744,
+      "width": 280,
+      "height": 105
+    },
+    {
+      "id": "groq_answer",
+      "lane": "answer",
+      "col": 3,
+      "x": 581,
+      "y": 885,
+      "width": 280,
+      "height": 144
+    },
+    {
+      "id": "crag_check",
+      "lane": "answer",
+      "col": 5,
+      "x": 581,
+      "y": 1065,
+      "width": 280,
+      "height": 72
+    },
+    {
+      "id": "rewrite_retry",
+      "lane": "answer",
+      "col": 6,
+      "x": 581,
+      "y": 1173,
+      "width": 280,
+      "height": 146
+    },
+    {
+      "id": "citation_check",
+      "lane": "answer",
+      "col": 7,
+      "x": 581,
+      "y": 1355,
+      "width": 280,
+      "height": 72
+    },
+    {
+      "id": "empty_path",
+      "lane": "exceptions",
+      "col": 4,
+      "x": 581,
+      "y": 1515,
+      "width": 280,
+      "height": 72
+    }
+  ],
+  "edges": [
+    {
+      "id": "context-empty",
+      "from": "answer_context",
+      "to": "empty_path",
+      "points": [
+        [
+          861,
+          820.5
+        ],
+        [
+          1074,
+          820.5
+        ],
+        [
+          1074,
+          1551
+        ],
+        [
+          861,
+          1551
+        ]
+      ]
+    },
+    {
+      "id": "context-to-groq",
+      "from": "answer_context",
+      "to": "groq_answer",
+      "points": [
+        [
+          581,
+          796.5
+        ],
+        [
+          406,
+          796.5
+        ],
+        [
+          406,
+          905
+        ],
+        [
+          581,
+          905
+        ]
+      ]
+    },
+    {
+      "id": "crag-citation",
+      "from": "crag_check",
+      "to": "citation_check",
+      "points": [
+        [
+          861,
+          1101
+        ],
+        [
+          1026,
+          1101
+        ],
+        [
+          1026,
+          1379
+        ],
+        [
+          861,
+          1379
+        ]
+      ]
+    },
+    {
+      "id": "crag-retry",
+      "from": "crag_check",
+      "to": "rewrite_retry",
+      "points": [
+        [
+          581,
+          1113
+        ],
+        [
+          406,
+          1113
+        ],
+        [
+          406,
+          1193
+        ],
+        [
+          581,
+          1193
+        ]
+      ]
+    },
+    {
+      "id": "empty-to-reply",
+      "from": "empty_path",
+      "to": "reply",
+      "points": [
+        [
+          581,
+          1551
+        ],
+        [
+          310,
+          1551
+        ],
+        [
+          310,
+          124
+        ],
+        [
+          581,
+          124
+        ]
+      ]
+    },
+    {
+      "id": "groq-thin-retry",
+      "from": "groq_answer",
+      "to": "rewrite_retry",
+      "points": [
+        [
+          581,
+          943
+        ],
+        [
+          374,
+          943
+        ],
+        [
+          374,
+          1217
+        ],
+        [
+          581,
+          1217
+        ]
+      ]
+    },
+    {
+      "id": "groq-to-crag",
+      "from": "groq_answer",
+      "to": "crag_check",
+      "points": [
+        [
+          581,
+          995
+        ],
+        [
+          390,
+          995
+        ],
+        [
+          390,
+          1086
+        ],
+        [
+          581,
+          1086
+        ]
+      ]
+    },
+    {
+      "id": "hybrid-to-cross-encoder",
+      "from": "optimized_search",
+      "to": "hybrid_fusion",
+      "points": [
+        [
+          861,
+          512
+        ],
+        [
+          1026,
+          512
+        ],
+        [
+          1026,
+          620
+        ],
+        [
+          861,
+          620
+        ]
+      ]
+    },
+    {
+      "id": "no-crag-citation",
+      "from": "groq_answer",
+      "to": "citation_check",
+      "points": [
+        [
+          861,
+          957
+        ],
+        [
+          1042,
+          957
+        ],
+        [
+          1042,
+          1403
+        ],
+        [
+          861,
+          1403
+        ]
+      ]
+    },
+    {
+      "id": "ranked-context",
+      "from": "cross_encoder",
+      "to": "answer_context",
+      "points": [
+        [
+          861,
+          404
+        ],
+        [
+          1042,
+          404
+        ],
+        [
+          1042,
+          764
+        ],
+        [
+          861,
+          764
+        ]
+      ]
+    },
+    {
+      "id": "retry-optimized",
+      "from": "rewrite_retry",
+      "to": "optimized_search",
+      "points": [
+        [
+          581,
+          1249.5
+        ],
+        [
+          358,
+          1249.5
+        ],
+        [
+          358,
+          512
+        ],
+        [
+          581,
+          512
+        ]
+      ]
+    },
+    {
+      "id": "retry-simple",
+      "from": "rewrite_retry",
+      "to": "simple_rag",
+      "points": [
+        [
+          581,
+          1290.5
+        ],
+        [
+          342,
+          1290.5
+        ],
+        [
+          342,
+          296
+        ],
+        [
+          581,
+          296
+        ]
+      ]
+    },
+    {
+      "id": "simple-context",
+      "from": "simple_rag",
+      "to": "answer_context",
+      "points": [
+        [
+          861,
+          296
+        ],
+        [
+          1058,
+          296
+        ],
+        [
+          1058,
+          788
+        ],
+        [
+          861,
+          788
+        ]
+      ]
+    },
+    {
+      "id": "verified-citation-reply",
+      "from": "citation_check",
+      "to": "reply",
+      "points": [
+        [
+          581,
+          1391
+        ],
+        [
+          326,
+          1391
+        ],
+        [
+          326,
+          148
+        ],
+        [
+          581,
+          148
+        ]
+      ]
+    }
+  ],
+  "labels": [
+    {
+      "edge": "context-empty",
+      "label": "no usable context after fallback",
+      "x": 933.5,
+      "y": 823.5,
+      "width": 105,
+      "height": 25
+    },
+    {
+      "edge": "context-to-groq",
+      "label": "question + labeled excerpts",
+      "x": 513,
+      "y": 799.5,
+      "width": 96,
+      "height": 25
+    },
+    {
+      "edge": "crag-citation",
+      "label": "supported or unsure",
+      "x": 936,
+      "y": 1104,
+      "width": 110,
+      "height": 14
+    },
+    {
+      "edge": "crag-retry",
+      "label": "unsupported verdict",
+      "x": 506,
+      "y": 1116,
+      "width": 110,
+      "height": 14
+    },
+    {
+      "edge": "empty-to-reply",
+      "label": "no-upload prompt / ask again",
+      "x": 508.5,
+      "y": 1554,
+      "width": 105,
+      "height": 25
+    },
+    {
+      "edge": "groq-thin-retry",
+      "label": "thin answer; verifier skipped · second-pass search may run",
+      "x": 499,
+      "y": 946,
+      "width": 124,
+      "height": 36
+    },
+    {
+      "edge": "groq-to-crag",
+      "label": "check draft against excerpts · optimized · non-thin · RAG_CRAG=1",
+      "x": 496.5,
+      "y": 998,
+      "width": 129,
+      "height": 36
+    },
+    {
+      "edge": "hybrid-to-cross-encoder",
+      "label": "merge candidate sets",
+      "x": 938,
+      "y": 515,
+      "width": 114,
+      "height": 14
+    },
+    {
+      "edge": "no-crag-citation",
+      "label": "SimpleRAG / check disabled",
+      "x": 929,
+      "y": 960,
+      "width": 96,
+      "height": 25
+    },
+    {
+      "edge": "ranked-context",
+      "label": "ranked excerpts",
+      "x": 926,
+      "y": 407,
+      "width": 90,
+      "height": 14
+    },
+    {
+      "edge": "retry-optimized",
+      "label": "re-query same runtime · OptimizedRAG profile",
+      "x": 496.5,
+      "y": 1252.5,
+      "width": 129,
+      "height": 25
+    },
+    {
+      "edge": "retry-simple",
+      "label": "re-query same runtime · SimpleRAG profile",
+      "x": 496.5,
+      "y": 1293.5,
+      "width": 129,
+      "height": 25
+    },
+    {
+      "edge": "simple-context",
+      "label": "owner keyword results",
+      "x": 940.5,
+      "y": 299,
+      "width": 119,
+      "height": 14
+    },
+    {
+      "edge": "verified-citation-reply",
+      "label": "matched citations or visible note",
+      "x": 508.5,
+      "y": 1394,
+      "width": 105,
+      "height": 25
+    }
+  ],
+  "diagnostics": [],
+  "strategy": "single-column-rescue",
+  "candidates": [
+    {
+      "strategy": "ranked-lanes",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "aligned-handoffs",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lanes-3",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lanes-4",
+      "rejected": "workflow/solver-budget-exhausted"
+    },
+    {
+      "strategy": "lane-bands",
+      "rejected": "composition/ambiguous-corridor"
+    },
+    {
+      "strategy": "lane-columns",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-serpentine",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-balanced",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-directions",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-staggered",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "lane-compact",
+      "rejected": "composition/proper-crossing"
+    },
+    {
+      "strategy": "single-column-rescue",
+      "reversals": 0,
+      "startLag": 0.09090909090909091,
+      "laneErrors": 0,
+      "handoffs": 0,
+      "labels": 14,
+      "strips": 0,
+      "maxLines": 3,
+      "minRatio": 3.4444444444444446,
+      "narrowCards": 0,
+      "score": 115.19,
+      "crossings": 0,
+      "bends": 28,
+      "length": 13046,
+      "stretch": 1.77
+    },
+    {
+      "strategy": "split-lanes",
+      "rejected": "composition/proper-crossing"
+    }
+  ],
+  "panelSourceSha256": "41c058a29b0bf3557a9f5b525c1041ffdfd04868d4721c1fc08d0a21b963a6a3",
+  "qualityProfile": "showcase",
+  "generatedAtUtc": "2026-12-23T10:11:15Z",
+  "archifyCommand": [
+    "archify",
+    "validate",
+    "workflow",
+    ".archify/ragflow-20261110/panels/05-answer-verification.workflow.json",
+    "--json",
+    "--layout-json",
+    "--quality",
+    "showcase",
+    "--repo-root",
+    "."
+  ]
+}
