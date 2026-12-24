@@ -1189,8 +1189,14 @@ def test_an_abandoned_case_does_not_leave_dispatch_tool_patched():
     assert agent_tools.dispatch_tool is original, "dispatch_tool left patched"
 
 
-def test_the_case_after_an_abandoned_one_still_records_its_tools():
+def test_the_case_after_an_abandoned_one_still_records_its_tools(monkeypatch):
     import time as _t
+    from modules import agent_tools
+
+    # This assertion is about recorder recovery, not the live search provider.
+    # Keep the tool call deterministic so an outbound search cannot consume the
+    # five-second case deadline and turn the expected one recorded step into 0.
+    monkeypatch.setattr(agent_tools, "web_search", lambda *args, **kwargs: "fixture result")
 
     def hangs(prompt, dsa=True, timeout_s=300):
         _t.sleep(600)
