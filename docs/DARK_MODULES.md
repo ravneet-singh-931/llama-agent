@@ -1,6 +1,11 @@
 # The dark modules
 
-Eleven modules, **2,928 lines**, that no findings document had ever mentioned.
+This is a retrospective module-reference audit, not a current coverage or deployment
+report. Its counts and follow-up reports are source-recorded snapshots; the 2026-11-10
+documentation pass did not rerun the full suite or generate coverage. Dates later than
+that snapshot are not independently verified here.
+
+Eleven modules, **2,928 lines at the audit snapshot**, that no findings document had ever mentioned.
 [`ROADMAP.md`](ROADMAP.md) listed them as the last real work before publishing, with no
 next step attached — the row said only "still with zero findings".
 
@@ -452,24 +457,42 @@ That is a real smell (it means the app writes a tracked file, and behaves differ
 depending on where uvicorn was started), but changing where configuration is found is a
 deployment decision, not a bug fix. Recorded, not changed.
 
-### New 2 — the MCP agent server is a deployed process with no tests at all
+### New 2 — historical finding: the MCP agent server had no tests at all
 
-`mcp_agents_server.py` was at **0% coverage**: nothing in the suite imported it. It is not
-dead code — `docker-compose.yml` runs it as its own service on port 8001 and
-`k8s/mcp-server.yaml` runs it as its own Deployment with its own image tag. The k8s
-manifests are reviewed separately and are out of scope here; the Python process they run
-is not.
+In that earlier audit snapshot, `mcp_agents_server.py` was at **0% coverage**: nothing
+in the suite imported it. It is not dead code — `docker-compose.yml` runs it as its own
+service on port 8001 and `k8s/mcp-server.yaml` runs it as its own Deployment with its own
+image tag. The k8s manifests are reviewed separately and are out of scope here; the
+Python process they run is not.
 
-18 tests now cover the parts that fail silently rather than loudly: the module imports,
-all **seven** advertised tools are registered (a missing one is not a crash — the server
-starts, the docs promise the tool, and it is simply absent), DNS-rebinding protection is
-on with no `*` in the allowed hosts, and the service DNS name the manifest addresses is
-allowed. Also the timeout backstop: a hung upstream must return a message, not wedge the
-call, and an internal error must not leak its text to the MCP client.
+The original 18-test follow-up covered parts that fail silently rather than loudly: the
+module imports, all **seven** advertised tools are registered (a missing one is not a
+crash — the server starts, the docs promise the tool, and it is simply absent),
+DNS-rebinding protection is on with no `*` in the allowed hosts, and the service DNS
+name the manifest addresses is allowed. It also tested the timeout backstop: a hung
+upstream must return a message, not wedge the call, and an internal error must not leak
+its text to the MCP client.
 
 The tool-timeout test was **rewritten after it initially passed against sabotaged code** —
 it asserted only "returns a string", which is also what `fut.result()` with no timeout
 returns. It now shortens the timeout to milliseconds and asserts the timeout *branch*.
+
+**Current follow-up after MCP SSE hardening.** The 0% / 18-test figures above
+are the earlier audit snapshot. All **26 tests** in `tests/test_mcp_server.py` now
+pass locally, including production token validation, missing/invalid Bearer
+rejection on both HTTP transport routes, Host validation, and rate limiting. The
+latest available local coverage report (using existing coverage data) measures
+`mcp_agents_server.py` at **65%** (117 of 181 statements covered; 64 missed), and
+`modules/mcp_client.py` at **100%**. The zero-test coverage gap is closed; the
+broader server coverage gap remains open.
+
+Runtime context: Compose exposes the local process as `mcp-server:8001`; the
+Render blueprint deploys a separate public `llama-agent-mcp` service. On Render,
+the API reaches that service at its configured `/sse` endpoint with the shared
+Bearer credential. An unauthenticated `GET /sse` is expected to return `401`
+because the route requires Bearer authentication. The API's `/mcp/status` smoke
+check returned `connected: true` and seven tools; that confirms the API-to-MCP
+handshake, not every agent's model-execution path.
 
 ### New 3 — the reranker fallback chain, untested at the only level that runs in a broken deployment
 
@@ -506,12 +529,17 @@ The method, not the answer, is the point: the correction was right when made and
 stale when a different change landed. A citation to a file that no longer exists is worse
 than no citation, because it reads as checked.
 
-### What this addendum did not fix
+### Historical snapshot — API coverage and MCP reachability have since changed
 
-`api.py` remains at **46% coverage** (648 of 1,202 statements unreached). That is the
-route layer plus `lifespan`, and the two `/mcp/*` endpoints are unreachable by design in
-the shipped configuration (`enable_mcp_agents` gates them, and it is the one flag that is
-on — but the endpoints call an MCP server that the default deployment does not run). It
-is a real gap and it is the honest headline number for the next pass.
+At the end of this addendum's audit snapshot, `api.py` was **46% coverage** (648 of
+1,202 statements unreached), and the test environment had no MCP server available for
+those routes. That described the audit setup, not a Render outage: Compose defines the
+local `mcp-server`, the Render blueprint includes a distinct `llama-agent-mcp` service,
+and the API `/mcp/status` check has since returned `connected: true` with seven tools.
+The `enable_mcp_agents` flag remains on.
 
-Repo total **83.51% → 84.06%**, tests **950 → 990**.
+The latest available local report, using existing coverage data, measures `api.py` at
+**74%**, `modules/mcp_client.py` at **100%**, and `mcp_agents_server.py` at **65%**. The
+latest recorded full-suite result is **1,390 passed, 8 skipped, 89.10% total coverage**.
+The older **83.51% → 84.06%** and **950 → 990 tests** figures remain valid for that
+earlier snapshot, not current status.

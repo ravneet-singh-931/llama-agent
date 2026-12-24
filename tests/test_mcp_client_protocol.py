@@ -1,10 +1,11 @@
-"""The MCP client's own logic, which no test had ever executed.
+"""Protocol-level tests for the MCP client's response mapping.
 
-`tests/test_mcp_tool_call.py` (16 tests) checks the `/mcp/tools` **route**, and
-does it well - but it patches `api.call_mcp_tool` wholesale, so the function that
-actually speaks MCP was never run. Measured: 18 of the 28 statements in
-`modules/mcp_client.py` were unexecuted, and they are the entire bodies of
-`get_mcp_status` and `call_mcp_tool`.
+This file was added to close a test gap: `tests/test_mcp_tool_call.py` (16 tests)
+checks the `/mcp/tools` **route**, and does it well - but it patches
+`api.call_mcp_tool` wholesale, so the function that actually speaks MCP was not
+run by those route tests. At that time, 18 of the 28 statements in
+`modules/mcp_client.py` were unexecuted, including the bodies of `get_mcp_status`
+and `call_mcp_tool`.
 
 What lives in those bodies is not boilerplate. It is the translation between an
 MCP response and this project's contract, and every field is reached through

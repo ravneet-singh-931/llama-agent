@@ -1,173 +1,123 @@
-# The findings documents — read this first
+# Documentation map
 
-Every part of this project has its own document. They are not summaries: each
-finding is **symptom → cause → fix → the test or number that proves it**.
+This page is the entry point for the repository's findings, operating notes, and
+reference material. Findings documents state the evidence they rely on and the
+limits of that evidence; reference documents explain the current paths and
+configuration without turning an old test run into a claim about today's state.
 
-**That is a claim about the findings documents, not about all 26.** The
-reference and learning files - `FILE_MAP`, `GLOSSARY`, `REQUEST_FLOW`,
-`RUNNING_TESTS`, `SLO`, `EVAL_MASTERY_MAP`, and the three in `notes/` - describe
-rather than claim, and they carry no proof obligation because they assert
-nothing about the system's behaviour.
+The fresh documentation inventory for this checkout found **34 Markdown files**
+(31 in `docs/` including this index and the artifact register, plus 3 in
+`docs/notes/`), **9 chart images**, and **22 screenshots**. The standalone
+observability guide is Markdown; its unmaintainable duplicate DOCX was removed.
+The tracked diagrams and image provenance are listed in
+[`ARTIFACTS.md`](ARTIFACTS.md).
 
-Where the proof *is* a sabotage ("break it deliberately, watch a test fail"), it
-appears in **9 of 26** documents: `COVERAGE_API` (46 mentions), `MY_ERRORS` (23),
-`AUDIT_OVERVIEW` (4), `DARK_MODULES` and `DEFENCE_SHEET` (3 each), and
-`CASE_STUDIES`, `CI_FINDINGS`, `E2E_JOURNEY` and `GLOSSARY` (1 each). The other
-findings documents prove their claims by measurement, by a named test that
-passes, or by a quoted command output - not by sabotage.
+> Test counts and evaluation scores in the findings are historical, scoped
+> measurements. Do not read them as a fresh full-suite result. This documentation
+> pass did not run the full suite. The repository inventory found 80
+> `tests/test_*.py` files (81 Python files total in `tests/`), 40 top-level
+> `modules/*.py` files, 34 frontend `.tsx` files, and no frontend files matching
+> `*.test.*` or `*.spec.*`. A filename scan is not proof that no UI behavior is
+> exercised by another mechanism.
+>
+> Some source notes in this checkout contain dates later than this documentation
+> snapshot (2026-11-10). The original text is preserved where useful, but those
+> timestamps and the associated run/deployment claims were not independently
+> validated in this pass. Check the relevant logs or live environment before
+> treating them as a current or completed event.
 
-This page is the map. Start at the table, then open the one document that
-interests you. You do not need to read them in order.
+## Findings and investigations
 
-**31 documents, 11,054 lines** — 28 in `docs/` and 3 in `docs/notes/`. The counts
-below are counted from the files, not remembered.
+| Document | What it covers |
+|---|---|
+| [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | Specialist agents, orchestration, tool use, and measured failure modes. |
+| [`BUGS_FOUND.md`](BUGS_FOUND.md) | Bug register with symptoms, fixes, and the evidence recorded for each item. |
+| [`CI_FINDINGS.md`](CI_FINDINGS.md) | CI behavior, skipped work, and checks whose status may be mistaken for coverage. |
+| [`CODE_QUALITY.md`](CODE_QUALITY.md) | Maintainability and implementation issues, with their disposition. |
+| [`COVERAGE_API.md`](COVERAGE_API.md) | API coverage investigation and the limits of branch/line evidence. Figures are snapshots, not a current coverage claim. |
+| [`DARK_MODULES.md`](DARK_MODULES.md) | Module-level usage and coverage inventory; see its measurement date and denominator. |
+| [`DRIFT_FINDING.md`](DRIFT_FINDING.md) | Retrospective eval drift analysis and its judge-validation and coverage caveats. |
+| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | Evaluation design, historical failures, scoring defects, run coverage, and judge limitations. |
+| [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md) | Repository-manifest and cluster checks; distinguish checked-in configuration from live deployment. |
+| [`MIGRATIONS.md`](MIGRATIONS.md) | Database migration history, what was exercised, and what remains unverified. |
+| [`OBSERVABILITY_FINDINGS.md`](OBSERVABILITY_FINDINGS.md) | Metrics, tracing, alerting, and operational evidence limits. |
+| [`RAG_FINDINGS.md`](RAG_FINDINGS.md) | Retrieval, ranking, caches, answer checks, and small-corpus measurement limits. |
+| [`SECURITY_FINDINGS.md`](SECURITY_FINDINGS.md) | Security findings, fixes, open items, and the conditions under which each applies. |
 
----
+## Orientation, operation, and decisions
 
-## The findings
+| Document | What it covers |
+|---|---|
+| [`ARTIFACTS.md`](ARTIFACTS.md) | Image and generated-file inventory, source/provenance status, and diagram regeneration commands. |
+| [`AUDIT_OVERVIEW.md`](AUDIT_OVERVIEW.md) | Chronological map of the audit work and the scope of its major parts. |
+| [`CASE_STUDIES.md`](CASE_STUDIES.md) | Longer narratives connecting selected findings to their evidence and limitations. |
+| [`CLOUD_HARDENING.md`](CLOUD_HARDENING.md) | Kubernetes hardening manifests, optional integrations, prerequisites, and parked deployment work. |
+| [`COMMANDS.md`](COMMANDS.md) | Common local, CI, evaluation, and diagnostic commands. Re-check results rather than treating examples as current runs. |
+| [`E2E_JOURNEY.md`](E2E_JOURNEY.md) | One end-to-end test journey and the assumptions it exposed. |
+| [`ENVIRONMENT.md`](ENVIRONMENT.md) | Environment-variable inventory and how settings are read. |
+| [`FILE_MAP.md`](FILE_MAP.md) | Repository file/module map, including the frontend and test tree. |
+| [`GLOSSARY.md`](GLOSSARY.md) | Project vocabulary and pointers to where concepts are implemented. |
+| [`MY_ERRORS.md`](MY_ERRORS.md) | Audit mistakes, their impact, and the practices adopted afterward. |
+| [`README.md`](README.md) | This index. |
+| [`REQUEST_FLOW.md`](REQUEST_FLOW.md) | Request path through the API, anchored to code locations. |
+| [`ROADMAP.md`](ROADMAP.md) | Current disposition of audit work and explicitly open follow-ups. |
+| [`RUNNING_TESTS.md`](RUNNING_TESTS.md) | Test commands, CI selection, and historical run accounting. Collected cases are not passing cases. |
+| [`SLO.md`](SLO.md) | Chat SLI/SLO definitions, windows, alert rules, and what those signals do not prove. |
+| [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) | Common setup and diagnostic failures with pointers to detailed evidence. |
+| [`observability-dashboard-guide.md`](observability-dashboard-guide.md) | Reading the Grafana captures and Phoenix trace examples without overclaiming from a small sample. |
 
-These record something that was wrong, what it cost, and what changed.
+## Learning and interview notes
 
-| Document | Lines | Holds | Status |
-|---|---:|---|---|
-| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | 1,451 | **20 findings** (numbered 1–15, 17–21) + 23 table rows from `diagrams/`. The measuring stick: 60 cases, judges, grounding, regression detection | ✅ |
-| [`SECURITY_FINDINGS.md`](SECURITY_FINDINGS.md) | 847 | **S1–S9.** Auth, CORS, containment, PII, refresh-token rotation. S9 lists six open findings, recorded not fixed | ✅ 8 fixed, S9 open |
-| [`COVERAGE_API.md`](COVERAGE_API.md) | 1,237 | Measured `api.py` coverage: 46% → **74%**. Line by line, not estimated | ✅ |
-| [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | 579 | The five agents, the critic, the orchestrator. 6 prose findings + **97 table rows** | ✅ 4 open, reasoned |
-| [`DARK_MODULES.md`](DARK_MODULES.md) | 517 | **11 modules, 2,928 lines**, and **23 of 61 public names** never referenced outside their own file | ✅ |
-| [`OBSERVABILITY_FINDINGS.md`](OBSERVABILITY_FINDINGS.md) | 451 | **9 findings.** Tracing, metrics, the log module, alert rules. A 2.0 s stream recorded as 0.002 s | ✅ |
-| [`RAG_FINDINGS.md`](RAG_FINDINGS.md) | 403 | **R1–R6 + 10 table rows.** Retrieval, reranking, caches, cross-user leaks | ✅ 6 fixed |
-| [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md) | 366 | **8 cluster checks** against 30 YAML files / 87 objects, on a live 1-node cluster | ⏸ cluster work parked by decision |
-| [`CODE_QUALITY.md`](CODE_QUALITY.md) | 219 | **8 findings.** Two feature-flag systems, 60 silent handlers, 31 unused locals, the Streamlit deletion, the route split | ✅ |
-| [`CI_FINDINGS.md`](CI_FINDINGS.md) | 192 | **8 findings.** Every one the same failure: the job reported success for something it did not do | ✅ |
-| [`MIGRATIONS.md`](MIGRATIONS.md) | 138 | `create_all` cannot add a column. Alembic baseline, the logger bug, the env leak | ✅ verified on SQLite only |
-| [`E2E_JOURNEY.md`](E2E_JOURNEY.md) | 74 | The first end-to-end test, and the four wrong assumptions it caught | ✅ |
-| [`DRIFT_FINDING.md`](DRIFT_FINDING.md) | 163 | **F144.** Thirteen green nights while fabrication went 6.88% → 12.93% | ✅ recorded |
+These files are intentionally separated from findings. They are working/learning
+material, not additional measurements of the running system.
 
-## The meta documents
+| Document | What it covers |
+|---|---|
+| [`notes/DEFENCE_SHEET.md`](notes/DEFENCE_SHEET.md) | Interview prompts, concise answers, and a ranked set of project highlights. |
+| [`notes/EVAL_POST_INVENTORY.md`](notes/EVAL_POST_INVENTORY.md) | Candidate evaluation-story material, source pointers, and corrections to check before reuse. |
+| [`notes/STUDY_PLAN.md`](notes/STUDY_PLAN.md) | A guided reading and study plan for the codebase. |
 
-| Document | Lines | Holds |
-|---|---:|---|
-| [`AUDIT_OVERVIEW.md`](AUDIT_OVERVIEW.md) | 252 | **The whole audit, 13 parts, in the order it happened**, with the verdict on each |
-| [`ROADMAP.md`](ROADMAP.md) | 268 | **Where every part stands now.** 15 rows, status, and the reason beside each open item |
-| [`CASE_STUDIES.md`](CASE_STUDIES.md) | 267 | The same work as four long-form write-ups. **If you read one file to judge the repo, read this** |
-| [`MY_ERRORS.md`](MY_ERRORS.md) | 519 | **25 mistakes I made while auditing this repo**, what each cost, and the rule that came out of it |
-| [`DEFENCE_SHEET.md`](notes/DEFENCE_SHEET.md) | 506 | What a senior LLMOps engineer will ask, the honest answer, and **50 highlights ranked** |
-| [`EVAL_POST_INVENTORY.md`](notes/EVAL_POST_INVENTORY.md) | 424 | **27 verified postable entries (A1–D6)** with what must not be quoted, and a queue of what shipped |
+## Start here by question
 
-## Learning material
+- **What is the current disposition of the audit?** Read [`ROADMAP.md`](ROADMAP.md),
+  then [`AUDIT_OVERVIEW.md`](AUDIT_OVERVIEW.md) for chronology.
+- **Can I trust a particular evaluation number?** Start with
+  [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) and [`DRIFT_FINDING.md`](DRIFT_FINDING.md);
+  check the run, denominator, judge status, and coverage before quoting it.
+- **What runs on a document question?** Read [`REQUEST_FLOW.md`](REQUEST_FLOW.md),
+  [`RAG_FINDINGS.md`](RAG_FINDINGS.md), and the two distinct RAG maps documented in
+  [`ARTIFACTS.md`](ARTIFACTS.md).
+- **What is deployed versus only configured?** Read
+  [`CLOUD_HARDENING.md`](CLOUD_HARDENING.md) and [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md);
+  a manifest or workflow is not proof that a live service is configured.
+- **How do I run or inspect the tests?** Use [`RUNNING_TESTS.md`](RUNNING_TESTS.md)
+  and [`COMMANDS.md`](COMMANDS.md); keep collection, execution, and pass counts
+  separate.
+- **How do I read the observability screenshots?** Use
+  [`observability-dashboard-guide.md`](observability-dashboard-guide.md) and
+  [`SLO.md`](SLO.md). A source-match citation is not semantic support, and a
+  point-in-time dashboard capture is not a production baseline.
 
-| Document | Lines | Holds |
-|---|---:|---|
-| [`EVAL_MASTERY_MAP.md`](EVAL_MASTERY_MAP.md) | 394 | **Every eval file and all 218 eval tests**, in reading order |
-| [`GLOSSARY.md`](GLOSSARY.md) | 204 | Every term the code and docs use, defined, with where each lives |
+## Evidence rule
 
-## Notes — `docs/notes/`
+For a measurement, keep the command or artifact, the denominator and time window,
+and the limitation next to the claim. A collected case is not a passing case; a
+judge score is not human validation; a citation that points to an available
+filename/chunk is not entailment; and a configured deployment is not evidence
+that it is live. If a document records an older result, preserve it as history
+and label it as such rather than silently presenting it as current.
 
-**These are the author's own working notes, not findings about the code.**
-They live in a separate folder so a reader is not surprised by them: an index of
-what to post on LinkedIn, a plan for studying the codebase, and a list of the
-questions a senior engineer might ask in an interview. None of them measures
-anything about the application.
+## Recounting the inventory
 
-| Document | Lines | Holds |
-|---|---:|---|
-| [`DEFENCE_SHEET.md`](notes/DEFENCE_SHEET.md) | 506 | What a senior LLMOps engineer will ask, the honest answer, and **50 highlights ranked**. **Interview preparation** |
-| [`STUDY_PLAN.md`](notes/STUDY_PLAN.md) | 568 | **28 sessions**, each with a file, a reason, a command, and a question you should be able to answer. **A study plan** |
-| [`EVAL_POST_INVENTORY.md`](notes/EVAL_POST_INVENTORY.md) | 424 | **27 verified postable entries (A1–D6)** with what must not be quoted, and a queue of what shipped. **A content plan** |
+Run these from the repository root. The Markdown total includes this index and
+all three notes files; line totals change as documentation changes.
 
-## Reference
-
-| Document | Lines | Holds |
-|---|---:|---|
-| [`FILE_MAP.md`](FILE_MAP.md) | 165 | **All 39 modules, the frontend routes, all 70 test modules, `config/`** — what each file is for |
-| [`BUGS_FOUND.md`](BUGS_FOUND.md) | 79 | **All 44 bugs found and fixed** — symptom, root cause, fix and proof for each; moved out of the README 2026-12-13 |
-| [`REQUEST_FLOW.md`](REQUEST_FLOW.md) | 146 | One `POST /chat`, step by step through real line numbers |
-| [`RUNNING_TESTS.md`](RUNNING_TESTS.md) | 130 | The CI command, why each flag exists, and the traps that cost real time |
-| [`ENVIRONMENT.md`](ENVIRONMENT.md) | 103 | **Every environment variable** — required, storage, models, auth, RAG, agents, observability, deploy flags — plus the ones that look like settings but are not read by the app |
-| [`CLOUD_HARDENING.md`](CLOUD_HARDENING.md) | 124 | **The nine cloud points**, what is a manifest vs a scaffold, the Kubernetes deploy, the deploy flags, and the parked CI deploy |
-| [`COMMANDS.md`](COMMANDS.md) | 97 | **The commands**, and the ones that reproduce each number quoted in these documents |
-| [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) | 89 | The four failures that cost real time, and where else to look |
-| [`SLO.md`](SLO.md) | 70 | Chat latency SLOs per route, and the multi-window burn-rate alerts |
-
----
-
-## Where to start, depending on why you are here
-
-- **"What has actually been done?"** → [`ROADMAP.md`](ROADMAP.md) for the state,
-  then [`AUDIT_OVERVIEW.md`](AUDIT_OVERVIEW.md) for the order it happened in.
-- **"Is this repo worth my time?"** → [`CASE_STUDIES.md`](CASE_STUDIES.md). Four
-  write-ups, one per area, with the numbers.
-- **"Show me the worst bug."** → [`CASE_STUDIES.md`](CASE_STUDIES.md) Part 1,
-  where the eval published **35%** while **72.4%** of the cases that actually ran
-  had passed.
-- **"Is my data safe from other users?"** → [`SECURITY_FINDINGS.md`](SECURITY_FINDINGS.md)
-  and [`COVERAGE_API.md`](COVERAGE_API.md).
-- **"Can I trust the test numbers?"** → every document ends with sabotage
-  results. If a test is named, it was broken on purpose and watched failing
-  before the fix was accepted.
-
-## The rule these documents follow
-
-Three things are not allowed here, and each one was a real mistake that got
-caught and corrected:
-
-1. **A number that was not measured.** "Mostly error branches" was written for
-   weeks; when it was finally counted it was 19%. That correction is in
-   `COVERAGE_API.md`.
-2. **A check that was never seen to fail.** `test_cors_headers_present` printed
-   a checkmark and passed with CORS deleted. A green test is evidence of a test;
-   only a failing sabotage is evidence of a check.
-3. **A finding that was already documented.** Re-reporting a known issue as new
-   work is how a backlog stops meaning anything.
-
-## What is deliberately not covered
-
-- **`k8s/`** — parked by decision, not abandoned. `KUBERNETES_CHECKS.md` records
-  what was verified before that decision.
-- **Deploy to staging/production** — the jobs are skipped on purpose while work
-  goes elsewhere. They are not broken. See `CI_FINDINGS.md` #7.
-- **Frontend tests** — **0 across 34 `.tsx` files**, and **out of scope by the
-  owner's decision**: this repository is presented for its backend and LLMOps
-  work, not its UI. Recorded rather than left as an implied gap.
-
-## Counts, and how they are kept honest
-
-`docs/` used to carry several numbers that were true when written and were never
-re-checked. Three of them were corrected on 2026-12-13 and each had a
-denominator:
-
-| Claim | Was | Is | Why it drifted |
-|---|---|---|---|
-| Test modules | 62 | **70** | the audit added tests and nobody updated the map |
-| Test results | 1251 passed, 1 xfailed | **1300 passed, 7 skipped** | 1267 on 2026-11-15, then +34 tests in three commits; re-measured 2026-12-13 |
-| `AGENT_FINDINGS` size | "5 fixed, 4 open" | **6 prose + 97 rows** | 130 findings were moved in from `diagrams/` |
-
-### The counting rule, stated once
-
-Finding numbers in these documents are **not contiguous**, and every count in
-this index follows one rule: **count the headings, and treat the highest number
-as the highest number - they are different figures, and both are given.**
-
-| Document | Findings | Numbered | Gap |
-|---|---:|---|---|
-| `EVAL_FINDINGS` | **20** | 1–15, 17–21 | **no 16** — reserved, then merged into 15 |
-| `AGENT_FINDINGS` | **6** prose + 97 rows | 1–5, 10 | rows use `F13`–`F142` |
-| `RAG_FINDINGS` | **6** | R1–R6 | plus 10 rows `F14`–`F25` |
-| `SECURITY_FINDINGS` | **9** | S1–S9 | S9 is a list of six open items |
-| `OBSERVABILITY_FINDINGS` | **9** | 1–9 | |
-| `KUBERNETES_CHECKS` | **8** | 1–8 | |
-| `CODE_QUALITY` | **8** | 1–8 | |
-| `CI_FINDINGS` | **8** | 1–8 | |
-| `MY_ERRORS` | **25** | 1–25 | |
-| `EVAL_POST_INVENTORY` | **27** | A1–A7, B1–B8, C1–C6, D1–D6 | |
-| `ENVIRONMENT`, `CLOUD_HARDENING`, `COMMANDS`, `TROUBLESHOOTING` | **not findings** | — | new 2026-12-13, moved out of the README |
-
-`F49`, `F54` and `F55` do not exist. They were never assigned, and the numbering
-was left alone rather than renumbered, because every other document cites the
-IDs that do exist.
-
-**Two findings were both numbered 20** in `EVAL_FINDINGS` until 2026-12-13: the
-floors finding (which stayed 20) and the drift finding appended at the end. The
-drift one is now **21**. That is why the highest number is 21 and the count is
-20.
+```bash
+find docs -type f -name '*.md' | sort | wc -l
+find docs -type f -name '*.md' -print0 | xargs -0 wc -l | tail -1
+find docs/charts -type f | wc -l
+find docs/screenshots -type f | wc -l
+find tests -maxdepth 1 -type f -name 'test_*.py' | wc -l
+find modules -maxdepth 1 -type f -name '*.py' | wc -l
+find frontend -type f -name '*.tsx' | wc -l
+```

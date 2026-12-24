@@ -5,6 +5,11 @@ All notable changes to Llama Agent will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+> **Documentation snapshot: 2026-11-10.** Later-dated entries and undated `[Unreleased]`
+> notes are preserved as source-reported history; their dates and run, merge, CI, and
+> deployment claims were not independently verified in this pass and are not current-status
+> claims.
+
 ## [Unreleased]
 
 ### Shipped (2026-11-15) — PR #50 merged into `main` as `920004d`
@@ -34,10 +39,11 @@ are: **out of scope by decision**, with the 0-of-34 number left in place — the
 number is still true, and hiding it would be the same failure this audit spent
 three days documenting.
 
-`ROADMAP.md` also gains a **"Where this stands"** section: scoped work finished,
-six items open *on purpose* with the reason next to each, and one warning worth
-having in writing — the nightlies run against `main`, where **none of this
-branch's 42 commits exist yet**, so a green nightly describes the pre-audit code.
+That changelog entry says `ROADMAP.md` gained a **"Where this stands"** section,
+with scoped work finished and six items open *on purpose*. The current roadmap has
+since been reorganized under **Work map** and **Open work and unverified claims**;
+those sections, not the old heading, are the current documentation entry points.
+The entry also reports nightlies against `main`, before the branch's 42 commits.
 
 Also corrected: `AGENT_FINDINGS.md` said "5 fixed, 4 open" without saying the four
 are reasoned rather than pending. Latency (#6) is real engineering; #7 and #8 are
@@ -103,8 +109,8 @@ different lie.
 | `README.md` quick start | "842 passed, 6 skipped, 17 deselected" | **1251 passed, 6 skipped, 1 xfailed** |
 | `AUDIT_OVERVIEW.md` status | 1070 passed, api.py 64.4%, 85%, 51 test files | **1251, 74%, 89%, 67** |
 | `README.md` (×3) | "14 services" | **13** — the table below the heading lists 13 rows |
-| `ROADMAP.md` row 7 | "31 manifests, 14 services" | **30 YAML files / 87 objects, 13 services** |
-| `KUBERNETES_CHECKS.md` | "All 31 manifests were parsed" | **30 files, 87 objects** ("31" matched neither) |
+| `ROADMAP.md` row 7 | "31 manifests, 14 services" | **30 YAML files / 87 top-level `kind:` declarations, 13 services** |
+| `KUBERNETES_CHECKS.md` | "All 31 manifests were parsed" | **30 files and 87 top-level `kind:` declarations**; not schema-validated ("31" matched neither) |
 
 **A comment that cited a README it did not have.** `.github/workflows/main.yml`
 said the narrower `--cov=modules --cov=api` scope "reads 70%; both are in the
@@ -164,9 +170,14 @@ reports a stale `connection_count`. Neither is used; `/ws/status` reads
 
 `websocket.py` 62% -> **96%** (24 tests). `cicd_improvements.py` stays at 56%:
 `ABTestManager` and `DeploymentManager` are instantiated nowhere in the
-repository, so covering them would prove nothing. `mcp_agents_server.py` stays at
-52% — it is a separate container and needs a live server and model; its client
-side is at 96%.
+repository, so covering them would prove nothing. **Historical snapshot:** at
+this audit part, `mcp_agents_server.py` was 52%; the separate process was not
+exercised by that pass, and `modules/mcp_client.py` was 96%. The latest available
+local coverage report (using existing coverage data) measures the server at 65%
+(117/181 statements, 64 missed) and the client at 100%. All 26
+`tests/test_mcp_server.py` tests pass locally. They cover the transport and
+validation paths, not live agent/model execution; the server's broader coverage
+gap remains open. See `docs/COVERAGE_API.md`.
 
 **11/11 sabotages caught, each verified to change behaviour first** — the lesson
 from part D's five no-op sabotages. `MY_ERRORS.md` #23–24: I invented an enum
@@ -206,12 +217,14 @@ through `add_text` would silently double every re-upload.
 and *deliberate* (`doc_scope.py`: "admin / maintenance use only"), and
 unreachable because `scoped()` always binds an owner. Pinned.
 
-**The MCP client had never been executed.** `test_mcp_tool_call.py` (16 tests)
-tests the route and patches `api.call_mcp_tool` wholesale, so 18 of the 28
-statements in `mcp_client.py` — the entire body of both functions — had never
-run. Now 36% -> **96%** (`test_mcp_client_protocol.py`, 12 tests), including every
-`getattr` default that turns an optional MCP field into a working response
-instead of a 500.
+**Before the protocol tests, the MCP client's own logic had not been executed.**
+`test_mcp_tool_call.py` (16 tests) tests the route and patches `api.call_mcp_tool`
+wholesale, so 18 of the 28 statements in `mcp_client.py` — the bodies of both
+functions — had not run in that test scope. The follow-up pass raised coverage from
+36% to **96%** (`test_mcp_client_protocol.py`, 12 tests),
+including every `getattr` default that turns an optional MCP field into a working
+response instead of a 500. The latest available local report now measures
+`modules/mcp_client.py` at **100%** (32 statements); see `docs/COVERAGE_API.md`.
 
 `advanced_rag.py` stays at **31%**: its 200 uncovered statements are exactly the
 four classes nothing constructs. Raising it further would be effort spent proving
@@ -692,11 +705,14 @@ relative link were verified.
 
 ### Added (deep pass, 2026-11-14) — tests for two surfaces that had none
 
-- **`mcp_agents_server.py` was at 0% coverage** while `docker-compose.yml` and
-  `k8s/mcp-server.yaml` both run it as a separate service. 18 tests: the module
-  imports, all seven advertised tools are registered, DNS-rebinding protection is
-  on with no wildcard host, the timeout backstop returns a message instead of
-  wedging, and an internal error does not leak its text to the MCP client.
+- **Historical zero-test gap:** `mcp_agents_server.py` was at 0% coverage at the
+  start of this pass, despite `docker-compose.yml` and `k8s/mcp-server.yaml` running
+  it as a separate service. The initial 18 tests covered imports/tool registration,
+  DNS-rebinding protections, the timeout backstop, and internal-error redaction.
+  Follow-up: all 26 `tests/test_mcp_server.py` tests now pass locally; the latest
+  available report (using existing coverage data) is 65% (117/181 statements, 64
+  missed), and the latest report for `modules/mcp_client.py` is 100%. See
+  `docs/COVERAGE_API.md`.
 - **The reranker's keyword fallback** — the path taken whenever the ONNX model
   is missing — was untested (`advanced_rag.py` at 27% coverage, `_fallback_rerank`
   unreached). 10 tests.
@@ -1243,16 +1259,18 @@ Tests: **833 → 839 passing**, 6 skipped, 17 deselected.
   it **empty** — `get_secret` returns `""` for that, so "I made the secret file" and "there
   is no key" were the same state, and both crashed.
 
-  **828 tests missed it** because every test importing `api` sets `GROQ_API_KEY` first, and
-  CI exports `test_key_for_ci`. The one configuration a new user has was the one never
-  exercised.
+  The historical note says **828 tests missed it** because tests importing `api` set
+  `GROQ_API_KEY` first, and CI exported `test_key_for_ci`. That is a source-recorded
+  explanation of the then-current test setup, not a present test count or a suite result
+  reproduced in this pass.
 
-  Now the app starts, `/health` reports `llm_key: missing`, `/docs` and model-free routes
-  serve, and `/chat`, `/chat/stream`, `/documents/ask` return **503** naming `GROQ_API_KEY`
-  and where it goes. `tests/test_boot_without_key.py` boots the app in a **subprocess with
-  the key removed** (the parent cannot re-run an import); restoring the `SystemExit` fails
-  **4 of its 5 tests**. `tests/test_recording.py` had asserted the old crash — it now
-  asserts the intent that survives: a normal run is never granted the replay exemption.
+  The checked-in implementation now allows startup without a configured key, reports the
+  key state in `/health`, and guards `/chat`, `/chat/stream`, and `/documents/ask` with
+  503 responses (`llama_agent1.py`, `api.py`). The tree contains
+  `tests/test_boot_without_key.py`, whose subprocess tests assert startup and route behavior.
+  This pass did not execute those tests or verify a live process. The source note's claim
+  that restoring `SystemExit` failed 4 of 5 tests remains historical; the related
+  `tests/test_recording.py` behavior was not independently re-run either.
 
 - **Three smaller ones from the same audit.** `CONTRIBUTING.md` still told contributors to
   `git remote add upstream .../ravneet-png/...` (404 — same dead org as the README last
@@ -1298,30 +1316,32 @@ Tests: **833 → 839 passing**, 6 skipped, 17 deselected.
   them in the harness"* above its own row that said 20. Both now read 19 / 17 / seven.
 
 - **`docs/KUBERNETES_CHECKS.md` re-audited — and one of its own claims was wrong.**
-  No cluster is available here, so all 31 manifests (89 resources) were parsed and every
-  statically-checkable claim re-verified. **Six of seven checks stand**; the header, which
-  still said "the third of three findings documents", was three documents out of date and
-  is rebuilt with the real table and the seven-part count.
+  A later source note reports no cluster was available and that 31 manifests (89 resources)
+  were parsed. The fresh static inventory in `KUBERNETES_CHECKS.md` finds
+  30 YAML files and 87 top-level `kind:` declarations; that text count is not a validated resource
+  count. Treat the earlier "six of seven checks stand" as source-reported history, not a
+  current check result. The header correction remains described below.
 
-  The claim that did not survive: `## Still open` said *"the backups are on the same disk
-  as the database (losing the disk loses both)."* **False as a statement about layout**,
-  and it contradicted the manifest it described — `postgres-backup-cronjob.yaml:157` says
-  the opposite in a comment written at the time. Two PVCs, 5Gi and 10Gi.
+  The earlier `## Still open` sentence said *"the backups are on the same disk as the
+  database (losing the disk loses both)."* That physical-disk claim exceeds the repository
+  evidence: the manifests declare separate 5Gi and 10Gi PVCs, and the CronJob comment
+  describes the backup PVC as separate from the data PVC. Neither the YAML nor the comment
+  establishes the physical disks or failure domains.
 
-  What *is* true is narrower and worse-shaped: one node, all seven PVCs `ReadWriteOnce`,
-  no StorageClass in the repo — so a *volume* failure loses only the backups as designed,
-  but **losing the node's disk loses both and neither volume can move**. The old sentence
-  had the right conclusion and the wrong evidence, which is the failure this project has
-  spent six documents on.
+  A later source note describes a one-node lab and seven `ReadWriteOnce` PVCs; the
+  current cluster topology remains unknown. The current checked-in tree
+  has no `StorageClass` manifest. If both claims were backed by storage on the same node,
+  a node-disk failure could affect both; the current cluster's storage behavior is unknown.
+  The corrected scope is in [`KUBERNETES_CHECKS.md`](docs/KUBERNETES_CHECKS.md).
 
-  Two smaller corrections, one in the project's favour: six workloads run non-root
-  (`api`/`web`/`mcp` at 1000, `frontend` at 1001, `metrics-server` 1000, `node-exporter`
-  65534), not the four the text implied. And **eleven of thirteen images are pinned by
-  tag, not digest** — only Chroma and Phoenix are digest-pinned, which matters before
-  claiming "pinned images."
+  The earlier non-root count included the legacy `web`/Streamlit Deployment. The current
+  static scan finds `runAsNonRoot: true` in the three app manifests, metrics-server, and
+  node-exporter; this is manifest text, not an admission result. The current image inventory
+  has 15 references: 13 tag-based and two digest-pinned (Chroma and Phoenix). Those counts
+  do not establish registry contents or a running cluster.
 
-  The four checks that need `kubectl` could not be re-run and are marked as such. Reading
-  a YAML file is not re-running a cluster.
+  No live `kubectl` check was performed during this documentation pass; cluster-dependent
+  results above remain historical reports.
 
 - **`docs/CASE_STUDIES.md` — the index the project was missing.** Four parts, four
   findings documents, one headline number each, and the through-line that connects
@@ -2440,8 +2460,8 @@ which got stuck and needed manual pod deletes.
   enter the image).
 - Postgres backup CronJob fixed (it exited 127); dumps are written atomically and
   rotated (7 kept).
-- CD: every deploy pins the immutable `:<git sha>` images with `kubectl set image`, so
-  rollouts always happen. Secrets are passed via env, a frontend typecheck/lint/build
+- CD: the workflow used commit-labelled `:<git sha>` image tags with `kubectl set image`;
+  registry-level tag immutability was not enforced. Secrets are passed via env, a frontend typecheck/lint/build
   job was added, tests install `requirements.txt` and report coverage.
 - `k8s/deploy.sh`: namespace first, waits for cert-manager/ESO CRDs, builds Secrets
   from `secrets/*.txt` and fails on missing or placeholder values.

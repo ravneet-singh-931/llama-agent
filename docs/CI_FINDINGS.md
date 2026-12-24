@@ -1,10 +1,14 @@
 # CI findings
 
-Eight findings about the pipeline. Every one of them is the same failure: **the
-job reported success for something it did not do.**
+This is a retrospective of pipeline defects and their recorded corrections, not
+a current CI-run report. The source includes dates later than the 2026-11-10
+documentation snapshot; those timestamps and run outcomes were not independently
+verified here. Check the current workflow and recent run before treating any
+finding as a live condition or a fresh passing result.
 
-A green tick is not a statement about the code. It is a statement about the job,
-and only as good as what the job actually runs.
+The eight findings share a recorded pattern: **a job reported success for
+something it did not do.** A green tick is evidence only about the job that ran,
+and only as strong as the steps it actually executed.
 
 ---
 

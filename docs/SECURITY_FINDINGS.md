@@ -1,28 +1,32 @@
 # Security findings
 
-The security part is the last of the five to be written, and the only one that
-started from **questions instead of findings** — four of them, recorded in
-[`ROADMAP.md`](ROADMAP.md) under the heading *"From security (not yet investigated — these
-are questions, not findings)"*. **That heading is quoted verbatim** and is still in the
-file; the roadmap was kept precisely so this citation resolves.
+**Evidence scope (2026-11-10).** This source-recorded security review is not a
+current penetration test or live assessment. Later-dated fixes and runtime/test
+claims (including 2026-11-13) were not independently validated; verify current
+code and rerun relevant tests before treating a finding as fixed or open today.
 
-| Document | Surface | Findings |
+The security review began with **four questions instead of findings**. Their
+original planning heading is retained in [`ROADMAP.md`](ROADMAP.md#initial-security-questions)
+and as an archived label later in that file. This document answers those initial
+questions in S1–S4 and records additional work in S5–S9. The section counts and
+status labels below refer to this document's current organization, not a single
+penetration-test run.
+
+| Document | Surface | Scope at this checkout |
 |---|---|---|
-| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | the measuring stick | 19 |
-| [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | the agents | 5 fixed, 4 open |
-| [`OBSERVABILITY_FINDINGS.md`](OBSERVABILITY_FINDINGS.md) | dashboards and traces | 3 |
-| [`RAG_FINDINGS.md`](RAG_FINDINGS.md) | retrieval, ranking, caching, the gate | 6 |
-| [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md) | the cluster | 8 checks |
-| **this file** | **the browser boundary and the two chat paths** | **4** |
+| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | the measuring stick | 20 numbered findings (1–15, 17–21); counts and measurements are historical and scoped. |
+| [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | agents and orchestration | Agent, critic, tool, latency, and evaluation-boundary findings; see its open-item section. |
+| [`OBSERVABILITY_FINDINGS.md`](OBSERVABILITY_FINDINGS.md) | dashboards and traces | Nine numbered findings. |
+| [`RAG_FINDINGS.md`](RAG_FINDINGS.md) | retrieval, ranking, caching, the gate | R1–R6 plus ten preserved legacy rows. |
+| [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md) | the cluster | Eight cluster checks plus a later CI-integration check; live findings are historical, not a current cluster read. |
+| **this file** | **the browser boundary, chat paths, auth, and later documentation review** | **S1–S9, including the scoped S9 follow-up** |
 
-**The through-line is different here, and it is the reason this document was worth
-writing.** The other four parts found bugs. This one found that **the most
-prominent security claim in the README was describing the weaker path**, and that
-the path users actually take was, in the respect that mattered most, **more**
-defended — by accident and by nobody's design.
-
-None of the four was a live exploit. All four were wrong beliefs about which code
-was protecting which thing.
+The first four questions were source/test investigations, not reports of live
+exploitation. They found that some README wording described the wrong boundary
+and that several security properties were narrower than the claim readers might
+infer. Later additions use different evidence and are labeled accordingly. Read
+individual finding sections for whether a result is a source observation, a test,
+a historical deployment check, or an unresolved limitation.
 
 ---
 
@@ -214,29 +218,31 @@ the right document. It does not measure whether the document says so.
 
 ## What this part did not do
 
-- **No penetration testing.** This is code reading plus the repo's own tests.
-- **No dependency audit beyond CI** — the Security Scan and Secret Leak Scan jobs
-  run on every push; their results are not re-derived here.
-- **No auth/session review.** The four questions asked were the four in ROADMAP.
-  Being the fifth of five parts, this document answers what was asked and does not
-  claim to have swept the surface.
+- **No penetration test or comprehensive threat model.** The initial questions
+  and later additions are code/source investigations plus the tests named in each
+  section; they are not a systematic assessment of every route or deployment.
+- **No dependency audit beyond CI configuration** — the Security Scan and Secret
+  Leak Scan jobs are defined in the workflow, but their current run results were
+  not re-derived here.
+- The original S1–S4 question set did not cover every auth/session path. Later
+  S5–S9 sections add focused auth and transport observations, but do not make the
+  review exhaustive.
 - **DNS rebinding (S3) is stated, not fixed.** Pinning the resolved IP is the fix
   and it is not implemented.
 
 ---
 
-## The lesson
+## The lesson from the initial four questions
 
-**Four questions, zero exploits, four wrong beliefs.**
+The initial question set did not attempt live exploitation. It found a mix of
+verified protections, stated caveats, and an unmeasured citation property—not four
+uniform vulnerabilities. Its strongest correction was that README wording about
+`/chat/stream` described the wrong security boundary; a later one was to keep
+citation membership distinct from evidence entailment.
 
-The other parts found code that did the wrong thing. This part found that the
-*description* of the code was the thing that was wrong — in one case in a way that
-inverted the truth, in another in a way that made an unmeasured property look
-measured.
-
-> A limitation stated precisely can still teach a false belief. The README told the
-truth about a function and lied about the posture: containing an injection and
-noticing one are different guarantees, and it had only named the missing one.
+> A limitation stated precisely can still teach a false belief. Containing an
+> injection and noticing one are different guarantees; the initial wording named
+> the missing detector but obscured the audit gap and the structural containment.
 
 ---
 
@@ -732,11 +738,14 @@ sabotage                              -> 5/6 caught, 1 redundant (P4)
 
 ---
 
-## S9. Four open findings, measured during the documentation audit
+## S9. Documentation-audit findings and follow-up corrections
 
-Four defects found while checking `ARCHITECTURE.md` and `docs/REQUEST_FLOW.md`
-against the code. **Recorded here, not fixed** — no behaviour was changed. Each
-entry names the exact line, what is wrong, and what "fixed" would mean.
+This section records six audit notes. S9.1–S9.5 remain open; S9.6 is a
+low-level router classification that does not reproduce through either chat
+API path at the current revision, so it is retained as a corrected observation,
+not an open API defect. The original `/health` description also overstated what
+the endpoint returned; S9.3 below is corrected against the current code. No
+application behavior was changed by this documentation update.
 
 ### S9.1 `get_client_ip` trusts a header the client controls
 
@@ -759,9 +768,10 @@ Two independent problems:
    `X-Forwarded-For: 9.9.9.9` produces `9.9.9.9, <real-ip>`; `[0]` is the forged
    value, `[-1]` is what nginx observed.
 
-**Reachable through the front door.** `api.py:746` rate-limits on
-`get_client_ip`, and `modules/security_hardening.py:275-300` keys brute-force
-lockout on the same function. A caller varying the header gets a fresh bucket per
+**Reachable through the front door.** `api.py:898-899` rate-limits on
+`get_client_ip`, and the login path in `api.py:1188-1192` plus
+`modules/security_hardening.py:275-300` keys brute-force lockout on the same
+function. A caller varying the header gets a fresh bucket per
 request, so **both the application rate limit and the login lockout are
 bypassable without touching port 8000**. nginx's own `limit_req` is *not*
 affected — it keys on `$binary_remote_addr`.
@@ -771,73 +781,101 @@ otherwise; add a test that forges the header and asserts one bucket.
 
 ### S9.2 The WebSocket has no `Origin` check
 
-`api.py:1173-1219`. The ticket path is safe by construction — a ticket can only be
-obtained from `POST /ws/ticket` (`api.py:1163`), which is a normal CORS-gated
-request. The **cookie fallback** (`api.py:1212-1218`) is not: a browser attaches
-`access_token` to the handshake automatically, and WebSocket handshakes are not
-subject to CORS. A hostile page can therefore open an authenticated socket.
+`api.py:1334-1383`. The short-lived ticket path is issued by
+`POST /ws/ticket` (`api.py:1324`), which requires `get_current_user`. The
+WebSocket endpoint also accepts a token query parameter, and its **cookie
+fallback** authenticates `access_token` directly (`api.py:1374`). The auth cookie
+is `HttpOnly; SameSite=Lax` (`api.py:1137-1145`); actual cross-site transmission
+therefore depends on browser cookie policy and deployment context. WebSocket
+handshakes are not protected by CORS, and the endpoint does not validate the
+`Origin` header, so an explicit origin check is absent. No browser-level exploit
+was reproduced in this review; describe this as a potential cross-site risk, not
+as confirmed hijacking.
 
-Severity is bounded: an unknown cookie yields a `guest-` id, so the attack
-requires a logged-in victim to visit the attacker's page.
+The missing check matters most if a logged-in victim's cookie is sent with a
+cross-site handshake. The ticket mechanism reduces exposure on the normal
+frontend path but does not remove the cookie fallback or the lack of origin
+validation.
 
 **Fixed would mean:** reject the handshake unless `websocket.headers["origin"]`
-is in the allowed list.
+is in the allowed list, and test both ticket and cookie paths.
 
-### S9.3 `/health` is a hardcoded string used as both liveness and readiness
+### S9.3 `/health` is shared by startup, liveness, and readiness probes
 
-`modules/monitoring.py:226-238` returns `{"status": "healthy", ...}` as a
-**literal**, with the docstring stating it is "about the process being up, not
-about traffic". `api.py:910-930` adds fields that are mostly constants; the only
-measured one is `llm_key`.
+**Correction to the earlier description:** `/health` is not a hardcoded
+`{"status": "healthy"}` response. `modules/monitoring.py:226-238` supplies
+process uptime/status, and `api.py:1056-1089` adds the database status captured
+in `app.state.db_health_result` during startup plus configuration-derived module
+fields. It does not check Chroma or Redis, and the database result is not
+refreshed by the health request itself.
 
-`k8s/api.yaml:255` and `:263` use the same endpoint for **both** probes, so a
-replica whose dependencies are unreachable is reported **Ready** and receives
-traffic. Observed consequence: a replica that fell back to a pod-local Chroma
-store (S9.4) passes readiness and serves from a split index.
+`k8s/api.yaml:254-275` uses the same `/health` path for startup, liveness, and
+readiness. The handler returns HTTP 200 with a JSON `status` that can be
+`"degraded"`; Kubernetes HTTP probes judge the response code, not that JSON
+field. Readiness can therefore still pass when the database was unavailable at
+startup, and it cannot distinguish a live process from one ready to serve the
+configured dependencies. A failed remote-Chroma connection is a separate
+startup-selection issue described in S9.4.
 
-**Fixed would mean:** split `/health/live` (process only) from `/health/ready`
-(checks Chroma, Postgres, Redis).
+**Fixed would mean:** keep a process-only `/health/live` endpoint and make a
+separate `/health/ready` endpoint check the dependencies required for traffic,
+with probes configured to use the appropriate endpoint.
 
-### S9.4 The Chroma fallback silently recreates the multi-replica bug
+### S9.4 A failed remote Chroma connection falls back to process-local `SimpleRAG`
 
-**Status: client-side fail-closed behavior is merged; the Railway auth gateway is
-not live until that service is deployed.** When `CHROMA_SERVER_URL` is set, the client
-now verifies connectivity and raises on connection/authentication failure instead
-of returning a pod-local `PersistentClient`. This prevents an upload from looking
-successful while being written to an ephemeral split index. Tests cover the
-HTTPS/Bearer configuration and fail-closed behavior.
+**Status: the vector-store client fails closed, but API startup then catches that
+failure and installs `SimpleRAG`.** When `CHROMA_SERVER_URL` is set,
+`modules/vector_store.py:418-481` verifies the remote connection and raises on
+connection or authentication failure instead of constructing a local Chroma
+`PersistentClient`. Tests cover the HTTPS/Bearer configuration and this
+client-level failure behavior.
 
-The no-URL local `PersistentClient` remains intentionally available for
-single-process development. In the PaaS setup, `CHROMA_SERVER_URL` must point to the
-public Railway **Bearer-auth gateway**, not directly to Chroma. The pinned `chroma
-run` Rust frontend does not apply the Python `CHROMA_SERVER_AUTHN_PROVIDER` settings;
-the Railway gateway enforces the token and forwards only authorized requests over
-private networking. Production replicas must set the gateway URL. `/health` is still
-a process health check rather than a Chroma readiness probe.
+That is not an application-wide fail-closed guarantee: `api.py:559-605` catches
+an `OptimizedRAG` initialization exception, logs the fallback, and starts with
+in-memory `SimpleRAG`. The runtime-profile metric exposes `simple_fallback`, but
+uploads and retrieval can then be process-local; multiple API replicas do not
+share that memory store. The direct client test therefore proves “no silent local
+PersistentClient,” not “the API refuses document writes when shared Chroma is
+unavailable.” This remains an operational risk until the remote gateway is
+available and the deployed profile is verified.
+
+With no remote URL, local `PersistentClient` remains intentionally available for
+single-process development. In the optional PaaS setup, `CHROMA_SERVER_URL` must
+point to the public Railway **Bearer-auth gateway**, not directly to Chroma. The
+pinned `chroma run` Rust frontend does not apply the Python
+`CHROMA_SERVER_AUTHN_PROVIDER` settings; the gateway configuration enforces the
+token and forwards authorized requests over private networking. This repository
+cannot establish whether that gateway is currently deployed; no live service
+state was inspected. `/health` does not probe Chroma.
 
 ### S9.5 `require_api_key` returns 503 with no `Retry-After`
 
-`api.py:897-907`. The status code is right — the fault is the server's, and it
-is retryable. The response carries no `Retry-After`, so clients have to guess.
+`api.py:1043-1053`. The status code is right — the fault is the server's, and
+it is retryable. The response carries no `Retry-After`, so clients have to guess.
 
-### S9.6 `"what's new"` routes an ordinary document question to a research agent
+### S9.6 The low-level router calls a document phrasing “research”
 
-`modules/routing.py:257-273`. `RECENCY_KEYWORDS` (added to the automaton as
-`research`) contains `"what is new"` and `"what's new"`. Measured:
+This is a **corrected observation, not an open API defect**. At the helper
+boundary, the measurement still holds:
 
 ```
 route_multi_agent("what's new with my documents?")   -> (True, 'research')
 route_multi_agent("what files do I have?")           -> (False, 'research')
 ```
 
-The first is a document question sent to a research agent, because "new" read as
-news. `api.py:1752-1756` documents the same class of collision for `"what is
-my name?"` and resolves it by ordering the name check first; there is no
-equivalent guard for document phrasing.
+But `is_document_question("what's new with my documents?")` returns `True`:
+`_DOC_QUESTION_REF_WORDS` contains `document`, and
+`_DOC_QUESTION_INTENTS` contains `what's`. Both `/chat` (`api.py:1936-1950`)
+and `/chat/stream` (`api.py:2211-2224`) check document intent and document
+follow-ups before calling `route_multi_agent`. The inventory phrase “what files
+do I have?” is also caught by the document-inventory predicate. In the API
+request path, these examples do not reach the research agent via the generic
+router branch.
 
-**Fixed would mean:** remove those two phrases from `RECENCY_KEYWORDS`, or run
-`is_document_question()` first for any message naming an uploaded file (it partly
-does — `_DOC_QUESTION_REF_WORDS` does not include "new").
+The earlier wording treated a direct helper result as an end-to-end route
+measurement and overlooked the API's earlier document guard. This note remains
+to preserve that distinction: helper-level routing tests and endpoint-level
+routing evidence answer different questions. No routing code was changed here.
 
 ---
 

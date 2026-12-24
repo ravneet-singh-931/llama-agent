@@ -1,6 +1,12 @@
-# `api.py` coverage: what is actually missing
+# `api.py` coverage: what the recorded snapshots found
 
-Measured, not estimated. At the start of this work `api.py` was 51.1%
+**Snapshot boundary:** every coverage percentage and suite result below belongs to
+a specific earlier audit run or report. This documentation pass did not run the full
+suite or generate a fresh coverage report. Some later notes cite existing coverage
+data rather than a new run; use [`RUNNING_TESTS.md`](RUNNING_TESTS.md) for the
+current result boundary.
+
+At the start of the original coverage work `api.py` was recorded at 51.1%
 (614/1202 lines) with 588 lines unexecuted.
 
 ## The claim I had been repeating was wrong
@@ -305,8 +311,8 @@ What is left, by measured coverage:
 | module | coverage | why it is or is not worth it |
 |---|---:|---|
 | ~~`modules/advanced_rag.py`~~ | **31%** | **Measured as dead code** — the 200 missing lines are four classes nothing constructs |
-| ~~`modules/mcp_client.py`~~ | **96%** | **Done** — the client's own logic had never run; only the route was tested |
-| `mcp_agents_server.py` | **52%** | Runs as a **separate container**; needs a live server + model. Client side is 96% |
+| ~~`modules/mcp_client.py`~~ | **100%** | **Done** — the latest available local coverage report (using existing coverage data) records 100% across its 32 statements |
+| `mcp_agents_server.py` | **65%** | **Partially fixed** — all 26 tests pass locally, covering startup/token validation, Bearer rejection, Host checks, and rate limits. Latest available report (using existing coverage data): 117/181 statements covered (64 missed); the broader server-coverage gap remains open. |
 | `modules/cicd_improvements.py` | **56%** | Flags are **done** (`feature_flags` is live and tested); the missing 73 lines are `ABTestManager`/`DeploymentManager`, never instantiated |
 | ~~`modules/websocket.py`~~ | **96%** | **Done** — part E. The server is live; the frontend never calls `getWsUrl` |
 | ~~`modules/pg_store.py`~~ | **92%** | **Done** — the SQL paths had never been executed; see `SECURITY_FINDINGS.md` part C |
@@ -954,14 +960,17 @@ notices.
 
 `tests/test_mcp_tool_call.py` (16 tests) tests the `/mcp/tools` **route** and
 patches `api.call_mcp_tool` wholesale. That is a reasonable thing to test and it
-is not the client: **18 of the 28 statements in `mcp_client.py` had never run.**
-The entire body of `get_mcp_status` and `call_mcp_tool` was unexecuted.
+is not the client: **before the protocol tests were added, 18 of the 28 statements
+in `mcp_client.py` had never run.** The bodies of `get_mcp_status` and
+`call_mcp_tool` were unexecuted by those route tests.
 
 `tests/test_mcp_client_protocol.py` (12 tests) drives both functions against a
 fake session. It matters because every field there is
 `getattr(..., default)` — the MCP spec leaves `serverInfo`, `tools`,
 `description` and `isError` optional, and a missing one without a default is a
-`500` for a server that is working fine. Now 36% → **96%**.
+`500` for a server that is working fine. That pass moved coverage from 36% to
+**96%**; the latest available local report (using existing coverage data) is now
+**100%** across 32 statements.
 
 ### Sabotage results
 
@@ -987,7 +996,7 @@ all**, which is the more instructive result. See `MY_ERRORS.md` #21.
 tests/test_rag_retrieval.py            -> 21 passed
 tests/test_mcp_client_protocol.py      -> 12 passed
 rag.py coverage                        -> 71%   (was 67%)
-mcp_client.py coverage                 -> 96%   (was 36%)
+mcp_client.py coverage                 -> 96%   (was 36%; historical part-D result, latest available report: 100%)
 advanced_rag.py coverage               -> 31%   (was 28%) - 200 missing lines are dead code
 full suite (CI flags)                  -> 1212 passed, 6 skipped, 1 xfailed
 TOTAL (--cov=., CI gate 74)            -> 88%
@@ -1095,11 +1104,16 @@ not.
 even in a test. Covering them would be effort spent proving that nothing calls
 nothing, which is the same judgment made about `advanced_rag.py` in part D.
 
-`mcp_agents_server.py` stays at **52%**: it runs as a **separate container**
-(`mcp-server:8001`), and its 50 uncovered lines are inside `team_status`,
-`_run_agent` and `_run_collaborate`, which need a live server and a model. The
-client side of that path is now at 96% (part D); the server is exercised by
-`tests/test_mcp_server.py` at the level it can be without the container.
+**Historical snapshot:** at the end of this audit part, `mcp_agents_server.py` was
+at **52%**; this report identified 50 uncovered lines in `team_status`,
+`_run_agent`, and `_run_collaborate`, and treated them as requiring a live server
+and model. That is no longer the current measurement or test boundary. The
+follow-up `tests/test_mcp_server.py` now passes all 26 cases locally, covering
+startup/token validation, missing/invalid Bearer rejection, Host validation, and
+rate limiting. The latest available local report (using existing coverage data) is
+**65% (117/181 statements, 64 missed)**; `modules/mcp_client.py` is **100%**. The
+original zero-test coverage gap is closed; the broader server-coverage gap remains
+open.
 
 ### Sabotage results
 
@@ -1128,7 +1142,7 @@ tests/test_websocket_manager.py        -> 24 passed
 tests/test_feature_flags.py            -> 15 passed
 websocket.py coverage                  -> 96%   (was 62%)
 cicd_improvements.py coverage          -> 56%   (unchanged - ABTest/Deployment unused)
-mcp_agents_server.py coverage          -> 52%   (separate container; needs a live server)
+mcp_agents_server.py coverage          -> 52%   (historical snapshot; current follow-up: 65%, see above)
 full suite (CI flags)                  -> 1251 passed, 6 skipped, 1 xfailed
 TOTAL (--cov=., CI gate 74)            -> 89%
 sabotage                               -> 11/11 caught, each verified first

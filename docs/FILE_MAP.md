@@ -1,165 +1,134 @@
-# File Map
+# Repository file map
 
-What each file is for, in one or two lines. Every description below was taken
-from the module's own module-level docstring or from reading its definitions —
-not from memory. Where a file is large, the line count is given so you can judge
-whether to read it.
-
-The README has a shorter tree (`## 📁 Project Structure`). This file exists
-because that section lists **10 of the 39 modules in `modules/`** (still true); the other 29 —
-including `rag.py`, `pg_store.py`, `redis_store.py`, `pii.py`, `grounding.py`,
-`routing.py` and `websocket.py` — are missing from it. Verified by checking each
-filename against the README tree.
-
----
+A compact map of the application, tests, deployment configuration, and
+supporting documentation. Counts below are filesystem inventories for this
+checkout; they are not test results or runtime-health claims. For documentation
+and media counts see [`README.md`](README.md); for generated diagrams and image
+provenance see [`ARTIFACTS.md`](ARTIFACTS.md).
 
 ## Top level
 
-| file | lines | what it is |
-|---|---:|---|
-| `api.py` | 2881 | The FastAPI app. All 35 routes, auth, chat, documents, memory, metrics, and the WebSocket. The biggest file; being split slowly (see `modules/api_utils.py`, `doc_answers.py`, `doc_identity.py`, `routing.py`, which were extracted from it). |
-| `multi_agent.py` | 1991 | The five specialist agents and the orchestrator that routes to them. Second-largest file. |
-| `llama_agent1.py` | 865 | The Groq/llama-index wrapper and the streaming agent loop. |
-| `mcp_agents_server.py` | 342 | The MCP **server** — exposes the agents as MCP tools over SSE. |
-| `docker-compose.yml` | — | 13 services (app, nginx, postgres, redis, chromadb, mcp-server, frontend, prometheus, grafana, loki, promtail, node-exporter, phoenix). |
-| `Dockerfile` / `Dockerfile.nginx` | — | App image and proxy image. |
-| `alembic.ini`, `migrations/` | — | Database migrations. |
-| `init.sql` | — | Initial schema. |
-| `pyproject.toml`, `requirements.txt` | — | Dependencies; `pyproject.toml` also holds pytest/flake8 config. |
-| `evals/` | — | Offline evaluation suite (`run.py`, 1428 lines) and its checks. |
+| Path | Purpose |
+|---|---|
+| `api.py` | FastAPI application, lifecycle, HTTP/WebSocket routes, authentication, chat, documents, and health reporting. |
+| `multi_agent.py` | Specialist agents and team orchestration. |
+| `llama_agent1.py` | Groq/LLM integration and general-agent streaming path. |
+| `mcp_agents_server.py` | MCP server exposing agent tools over authenticated SSE. |
+| `frontend/` | Next.js interface and local API proxy configuration. |
+| `modules/` | Shared retrieval, agent, security, storage, and observability components. |
+| `evals/` | Offline, RAG-retrieval, recorded, and provider-backed evaluation code. |
+| `tests/` | Python unit and integration tests. |
+| `config/` | Compose Prometheus/Grafana/Loki configuration and dashboards. |
+| `k8s/` | Kubernetes manifests and deployment helpers; checked-in manifests do not establish live cluster state. |
+| `deploy/paas/` | Optional split-platform deployment recipe and service configuration. |
+| `migrations/`, `alembic.ini` | Alembic database migration environment. |
+| `docker-compose.yml` | Local stack; the file currently defines 13 services. |
+| `docs/` | Findings, operations, reference material, screenshots, charts, and RAG overview. |
+| `.archify/` | Tracked workflow sources/builders for generated architecture maps. |
 
-**Start here if you are new:** `docs/ARCHITECTURE.md` for the shape, then
-`api.py` around the `lifespan` (line 521) and one endpoint, then `modules/rag.py`
-(353 lines — the small, readable RAG) before `rag_optimizations.py` (1704).
+The four application-level Python files listed above are the current top-level
+Python modules. The short root README map is in its “Deployment modes and
+repository map” section; it is intentionally higher-level than this file.
 
----
-
-## `modules/` — all 39 files
+## `modules/` — 40 Python files
 
 ### Retrieval and answering
-| file | lines | what it does |
-|---|---:|---|
-| `rag.py` | 353 | The baseline RAG: read documents, chunk, store, answer. Small on purpose. |
-| `rag_optimizations.py` | 1704 | The upgraded pipeline: retrieval and answer-checking steps on top of ChromaDB. `OptimizedRAG` lives here. |
-| `advanced_rag.py` | 854 | Four extra retrieval strategies (rearranging, sub-questions, routing, tracing). The `OptimizedRAG` fallback path builds on this. |
-| `vector_store.py` | 448 | ChromaDB integration. |
-| `doc_answers.py` | 742 | Document questions end to end: routing, retrieval, answering, citation checking. Extracted from `api.py`. |
-| `doc_scope.py` | — | Per-owner document scoping, so one user cannot retrieve another's document. Every store implements it. |
-| `doc_identity.py` | — | Who is asking: request identity, guest cookies, document ownership. Extracted from `api.py`. |
-| `citations.py` | — | Checks an answer cites documents it was actually given. |
-| `grounding.py` | 256 | Numeric grounding: are the figures in an answer backed by sources? |
-| `context_budget.py` | — | Turns a message list into a bounded history block that fits the prompt. |
-| `llm_guard.py` | 670 | Keeps every model call inside the provider's rate limits. |
+
+| File | Role |
+|---|---|
+| `rag.py` | Baseline in-process document reader, chunker, retrieval, and answer helpers. |
+| `rag_optimizations.py` | Optimized retrieval components: hybrid search, reranking, contextual chunking, CRAG, and cache. |
+| `advanced_rag.py` | Additional retrieval strategies and tracing helpers. |
+| `vector_store.py` | ChromaDB and keyword-store implementations. |
+| `doc_answers.py` | Document intent, answer generation, citation checks, and answer-cache behavior. |
+| `doc_scope.py` | Owner-scoped adapters and document-query helpers. |
+| `doc_identity.py` | Request/guest identity used for document ownership. |
+| `citations.py` | Checks citation references against supplied source excerpts. |
+| `grounding.py` | Numeric grounding checks. |
+| `context_budget.py` | Fits conversation context to a token budget. |
+| `llm_guard.py` | Provider-aware token, rate-limit, retry, and downgrade controls. |
 
 ### Agents and tools
-| file | lines | what it does |
-|---|---:|---|
-| `agent_tools.py` | 652 | The real tools the agent team advertises (web search, calculator, …). |
-| `web_tools.py` | 337 | Web search with a provider priority order. |
-| `mcp_client.py` | — | The MCP **client**: connects to the MCP agent server over SSE. |
-| `routing.py` | 312 | Intent routing for the multi-agent chat path. Extracted verbatim from `api.py`. |
-| `prompt_rules.py` | — | Shared prompt rules for every LLM entry point. |
-| `model_tiers.py` | — | Two model tiers, trading quality against latency and cost. |
 
-### Identity, security, privacy
-| file | lines | what it does |
-|---|---:|---|
-| `auth.py` | 641 | JWT tokens, API keys, password hashing, `get_current_user`. |
-| `security.py` | 443 | Input validation, file-upload protection, rate limiting, sanitisation. |
-| `security_hardening.py` | 655 | Headers, brute-force, audit log, CSRF. |
-| `pii.py` | — | Redacts high-risk identifiers before text is persisted or shipped. |
-| `secrets.py` | — | Docker-secret reader, with env/file fallback. |
-| `request_context.py` | — | Per-request identity carried in `contextvars`, so deep code knows who is asking. |
-| `silent.py` | — | One helper for every `except: pass`, so each states what it loses. |
+| File | Role |
+|---|---|
+| `agent_tools.py` | Tools available to specialist agents, including web and document operations. |
+| `web_tools.py` | Web-search provider selection and request handling. |
+| `mcp_client.py` | MCP client for the separate agent server. |
+| `routing.py` | Keyword/prefix routing to specialist agents. |
+| `prompt_rules.py` | Shared prompt rules. |
+| `model_tiers.py` | Model tier selection and fallback decisions. |
+| `provider_client.py` | Provider-specific client construction and selection. |
+| `recording.py` | Recording and replay support for nondeterministic evaluation inputs. |
+
+### Identity, security, and privacy
+
+| File | Role |
+|---|---|
+| `auth.py` | Password, JWT, API-key, and current-user dependencies. |
+| `security.py` | Input/upload validation, filename handling, and rate limiting. |
+| `security_hardening.py` | Security headers, brute-force controls, audit logging, and related helpers. |
+| `pii.py` | Redacts selected high-risk identifiers before persistence or output. |
+| `secrets.py` | Secret-file and environment-variable lookup. |
+| `request_context.py` | Request identity propagated through `contextvars`. |
+| `silent.py` | Explicit logging/degradation helper for suppressed optional failures. |
 
 ### Storage and state
-| file | lines | what it does |
-|---|---:|---|
-| `database.py` | 441 | The SQLAlchemy layer (Postgres in production, SQLite in tests). |
-| `pg_store.py` | 324 | Durable persistence for conversations and messages. |
-| `redis_store.py` | — | Redis caching layer; optional, with in-process fallback. |
-| `memory.py` | 666 | `ConversationMemory` (chat history) and `FactMemory` (`/remember`, `/recall`). |
-| `database_improvements.py` | — | Database health checks. |
-| `recording.py` | 476 | Records and replays the eval suite's non-deterministic inputs, so evals are comparable. |
 
-### Observability
-| file | lines | what it does |
-|---|---:|---|
-| `advanced_monitoring.py` | 419 | Alerts, business metrics, cost tracking, SLOs. |
-| `prometheus_metrics.py` | 659 | Prometheus middleware and the `/metrics` payload. |
-| `monitoring.py` | — | Tracks what the agent did, errors, performance. |
-
-### Config and plumbing
-| file | lines | what it does |
-|---|---:|---|
-| `config.py` | — | Configuration management. |
-| `api_utils.py` | 261 | Small helpers that had accumulated in `api.py`; moved out because none depends on the app. |
-| `websocket.py` | 398 | Real-time chat over WebSocket. |
-| `cicd_improvements.py` | 460 | Feature flags. |
-| `provider_client.py` | 136 | Chooses the SDK/HTTP client for a given model name (`build_client`, `provider_for_model`) — the one module the earlier index missed. |
-| `__init__.py` | — | Package marker with a short index of what the package contains. |
-
----
-
-## `frontend/`
-
-Next.js 16. 34 `.tsx` files, 6 routes:
-
-| route | file |
+| File | Role |
 |---|---|
-| `/` | `src/app/page.tsx` |
-| `/login` | `src/app/login/page.tsx` |
-| `/agents` | `src/app/agents/page.tsx` |
-| `/dashboard` | `src/app/dashboard/page.tsx` |
-| `/documents` | `src/app/documents/page.tsx` |
-| `/settings` | `src/app/settings/page.tsx` |
+| `database.py` | SQLAlchemy models and database manager. |
+| `database_url.py` | Adapts async database URLs for synchronous SQLAlchemy/psycopg consumers. |
+| `database_improvements.py` | Database health and backup helpers. |
+| `pg_store.py` | PostgreSQL conversation/message persistence. |
+| `redis_store.py` | Optional Redis caching and shared state, with local fallbacks where configured. |
+| `memory.py` | Conversation history and remembered facts. |
 
-Six component groups under `src/components/`: `chat`, `landing`, `layout`,
-`markdown`, `providers`, `ui`.
+### Observability and configuration
 
-**No frontend tests exist** — out of scope by the owner's decision (backend and
-LLMOps presentation). Recorded, not hidden — see `COVERAGE_API.md`.
+| File | Role |
+|---|---|
+| `advanced_monitoring.py` | Alert, cost, business-metric, and SLO helpers. |
+| `prometheus_metrics.py` | Prometheus counters, histograms, gauges, and middleware. |
+| `monitoring.py` | Application logging and process-level health information. |
+| `config.py` | Application configuration loading and validation. |
+| `api_utils.py` | Shared API helper functions extracted from `api.py`. |
+| `websocket.py` | WebSocket connection management and message handling. |
+| `cicd_improvements.py` | Feature-flag and deployment-improvement helpers. |
+| `__init__.py` | Package marker. |
 
----
+## Frontend and tests
 
-## `tests/`
+The frontend currently has **34 `.tsx` files** and six app routes:
 
-**71 test modules**, measured 2026-12-13 (it also said 70, and 23 before that; both out of date). No source
-tree under `tests/`. `conftest.py` holds the `journey` fixture — the booted app
-used by nearly every integration test, defined at line 45.
+| Route | Page |
+|---|---|
+| `/` | `frontend/src/app/page.tsx` |
+| `/login` | `frontend/src/app/login/page.tsx` |
+| `/agents` | `frontend/src/app/agents/page.tsx` |
+| `/dashboard` | `frontend/src/app/dashboard/page.tsx` |
+| `/documents` | `frontend/src/app/documents/page.tsx` |
+| `/settings` | `frontend/src/app/settings/page.tsx` |
 
----
+No files matching `*.test.*` or `*.spec.*` were found in the frontend scan.
+That is a filename-pattern inventory, not proof that UI behavior is never
+exercised by another mechanism.
 
-## `config/`
+The Python `tests/` directory currently has **80 `test_*.py` files** and 81
+Python files total; the additional top-level Python file is `conftest.py`.
+`tests/conftest.py` defines the shared app/test fixtures. See
+[`RUNNING_TESTS.md`](RUNNING_TESTS.md) for the CI command and the distinction
+between collection counts and executed results.
 
-`nginx/` (SSL + proxy), `prometheus/` (scrape + alert rules), `grafana/`
-(provisioned dashboards), `loki/`, `promtail/`. `k8s/` holds the Kubernetes
-manifests and is **out of scope for this audit**, by the owner's decision.
+## Configuration and docs
 
----
-
-## The 13 Compose services
-
-Moved here from the README, 2026-12-13. `docker-compose.yml` defines these; the
-"Port" column is what is published to the host, and **anything not listed as
-public is reachable only on the Compose network.**
-
-| Container | Service | Purpose | Port |
-|---|---|---|---|
-| `llama-agent-db` | `postgres` | PostgreSQL 15 | internal |
-| `llama-agent-redis` | `redis` | Caching + WebSocket pub/sub + shared fact store | internal |
-| `llama-agent-chromadb` | `chromadb` | Shared ChromaDB vector store (all API replicas) | internal |
-| `llama-agent-api` | `api` | FastAPI REST + WebSocket + SSE chat | **8000** |
-| `llama-agent-mcp` | `mcp-server` | MCP agent server (SSE, 5 agents) | internal |
-| `llama-agent-frontend` | `frontend` | Next.js 16 UI | **3001** |
-| `llama-agent-nginx` | `nginx` | SSL + load balancer + security headers | **80, 443** |
-| `llama-agent-prometheus` | `prometheus` | Metrics collection + alert rules | 127.0.0.1:9090 |
-| `llama-agent-grafana` | `grafana` | Monitoring dashboards | 127.0.0.1:3002 |
-| `llama-agent-loki` | `loki` | Log aggregation | internal |
-| `llama-agent-promtail` | `promtail` | Log shipping → Loki | internal |
-| `llama-agent-node-exporter` | `node-exporter` | System metrics | internal |
-| `llama-agent-phoenix` | `phoenix` | LLM observability (Arize Phoenix) | 127.0.0.1:6006 |
-
-**The three monitoring UIs are bound to `127.0.0.1`, not `0.0.0.0`** — that is the
-"secure-by-default" claim in the security table. They are not exposed to the network
-by the committed config.
+- `config/nginx/` — reverse-proxy and header configuration.
+- `config/prometheus/` — scrape and alert rules for the Compose stack.
+- `config/grafana/` — provisioned dashboards and datasources.
+- `config/loki/`, `config/promtail/` — local log storage and shipping.
+- `k8s/` — Kubernetes manifests and deploy helpers; see
+  [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md) for the recorded checks and
+  their scope.
+- `deploy/paas/` — optional PaaS definitions and deployment notes.
+- `docs/` — the full documentation index is [`README.md`](README.md); generated
+  artifact provenance is in [`ARTIFACTS.md`](ARTIFACTS.md).

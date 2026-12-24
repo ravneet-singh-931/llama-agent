@@ -635,9 +635,9 @@ jobs:
           kubectl apply -f k8s/postgres.yaml
           kubectl apply -f k8s/redis.yaml
           kubectl apply -f k8s/chromadb.yaml
-          # App Deployments are applied with this commit's immutable :<sha>
-          # images already set, so each deploy is ONE rollout (no stale
-          # bootstrap :v7 pods, no second surge on a CPU-tight node).
+          # App Deployments use this commit's :<sha> tag for a single rollout (no stale
+          # bootstrap :v7 pods or second surge on a CPU-tight node). Registry-level
+          # tag immutability is not enforced; digest pinning is stronger.
           bash k8s/apply-app.sh "${{ github.sha }}" llama-agent
           kubectl apply -f k8s/ingress.yaml
           kubectl apply -f k8s/frontend-ingress.yaml
@@ -772,9 +772,9 @@ jobs:
           kubectl apply -f k8s/postgres.yaml
           kubectl apply -f k8s/redis.yaml
           kubectl apply -f k8s/chromadb.yaml
-          # App Deployments are applied with this commit's immutable :<sha>
-          # images already set, so each deploy is ONE rollout (no stale
-          # bootstrap :v7 pods, no second surge on a CPU-tight node).
+          # App Deployments use this commit's :<sha> tag for a single rollout (no stale
+          # bootstrap :v7 pods or second surge on a CPU-tight node). Registry-level
+          # tag immutability is not enforced; digest pinning is stronger.
           bash k8s/apply-app.sh "${{ github.sha }}" llama-agent
           kubectl apply -f k8s/ingress.yaml
           kubectl apply -f k8s/frontend-ingress.yaml

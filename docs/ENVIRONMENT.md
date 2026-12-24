@@ -1,8 +1,11 @@
 # Environment variables
 
-**Moved out of the README, 2026-12-13.** This is the full list; the README keeps
-the four core app values. The separate MCP SSE process also requires its shared
-Bearer token before it starts.
+**Evidence boundary: documentation snapshot 2026-11-10.** The source note says
+this list moved from the README on 2026-12-13, a date after this snapshot; that
+change and its associated operational claims were not independently verified.
+The table is a repository-level reference, not a report of live deployment
+values. Check the current code/configuration and target environment before
+relying on a variable name, default, or secret path.
 
 **Secrets come in as files, not env values, in Docker Compose and Kubernetes.**
 Each `*_FILE` variable names a path under `/run/secrets/`, and `modules/secrets.py`

@@ -1,8 +1,13 @@
 # Observability findings
 
-The app calls itself "observable by design". This file is the evidence, in the same
+This is a retrospective of source/test findings and scoped measurements. The
+2026-11-10 documentation pass ran no observability benchmark and inspected no
+live service; later-dated claims remain source-reported, not independently
+verified.
+
+The app calls itself "observable by design". This file is written in the same
 shape as [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md): what was wrong, what it cost, what
-fixed it, and the number that proves it.
+fixed it, and the evidence recorded for it.
 
 Three findings (7, 8, 9) came out of consolidating the three monitoring modules for
 problem #14 of the maintenance audit: the log module was keeping a second set of
@@ -402,7 +407,7 @@ which is true of every possible input.
 | 1 | p50 0.5 s | ~3 s | two pods' series blended by a load-balanced scrape |
 | 2 | "No data" | 0 failures | a counter that does not exist until it fires |
 | 3 | 0.002 s | 2.008 s | the clock stopped before the streamed answer began |
-| 4 | "traced cheaply" | ~5 µs/span — **true**, but unmeasured | the claim had no number behind it |
+| 4 | "traced cheaply" | the source note later reports ~5 µs/span | the original claim lacked a measurement; the later number is a separate, scoped benchmark |
 | 5 | "healthy", ~2% errors | two uncoupled counters; the probe inflated the denominator | the same event counted twice, at two layers |
 | 6 | no alerts | four of five rules read keys the feed never sends | `.get(key, 0)` made absence look like health |
 | 7 | `total_queries: 41` | unknown; each replica had its own | a second counter for an event Prometheus counts, rewritten to disk per request |
@@ -420,9 +425,9 @@ broken. It was caught by asking which claims had no second source at all — and
 becoming one.
 
 **A dashboard is a measuring instrument, and it needs the same suspicion as a test
-suite.** The eval part of this project has 19 findings about the measuring stick.
-This part has nine about the dashboard. They are the same kind of bug in different
-clothes.
+suite.** The current `EVAL_FINDINGS.md` has 20 numbered entries (1–15, 17–21),
+while this file has nine numbered observations. Older session summaries use
+other counts and scopes; the useful comparison is methodological, not a ratio.
 
 Findings 5 and 6 are the sharpest form of it: in both, the broken instrument and the
 healthy system produce **the same output**. A missing metric reads as "no data"
@@ -436,10 +441,10 @@ silence, and silence is what success looks like.**
 
 Stated so it is not discovered by a reader first:
 
-- ~~**No tracing overhead measurement.**~~ **Measured 2026-11-13** — finding 4.
-  ~5 µs per span, ~0.065 ms for a 13-span run, 0.003% of a 2 s answer. A dead
-  collector costs nothing on the request path: OTel drops spans rather than
-  blocking.
+- **Tracing overhead:** a 2026-11-13 source note reports about 5 µs per span
+  (~0.065 ms for a 13-span run, 0.003% of a 2 s answer) and says a dead collector
+  drops spans rather than blocking. The figure is a source-recorded, scoped result,
+  not a fresh measurement.
 - **No alert delivery.** Prometheus alert rules exist; no Alertmanager is deployed.
   The rules evaluate and nothing is sent anywhere. See [`SLO.md`](SLO.md) for the
   targets and README "Known limits" for the gap. Note that this is a *second*,

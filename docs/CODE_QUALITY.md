@@ -1,9 +1,11 @@
 # Code quality findings
 
-Eight findings about the codebase itself: over-engineering, wiring that was never
-connected, silent error handling, and dead files. Same shape as the other
-documents — symptom, cause, fix, proof — with one addition: **what the check
-would have missed**, because four of these eight looked correct on inspection.
+This is a retrospective of eight source/test findings about over-engineering,
+unconnected wiring, silent error handling, and dead files. It records the audit's
+then-current diagnoses and fixes; this documentation pass did not rerun every
+cited test or re-audit each code path. For current test status, see
+[`RUNNING_TESTS.md`](RUNNING_TESTS.md). Each finding adds **what the check would
+have missed**, because four of these eight looked correct on inspection.
 
 The through-line: **every one of these was a control that existed and was not
 connected.** Nothing was missing from the repository.
@@ -174,8 +176,10 @@ the deleted client, `streamlit==1.66.1` from requirements, and
 the nginx `web_backend` upstream and `/streamlit/` location, the ingress path,
 the networkpolicy rule for port 8501, and eight documentation references.
 
-**Proof.** The full suite passes; the frontend build is unaffected; no remaining
-reference to port 8501 or `streamlit` in application code.
+**Recorded evidence and current static scan.** The source note reported that the
+full suite passed and the frontend build was unaffected; neither was rerun for
+this documentation pass. A current tracked-source search finds no `streamlit` or
+`8501` references in application code (a test comment still mentions Streamlit).
 
 **The lesson.** Deleting a feature is not one commit in one file. The cost is in
 the wiring that still points at it, and that is what makes it survive.

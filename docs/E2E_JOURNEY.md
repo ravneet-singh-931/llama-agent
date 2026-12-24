@@ -63,8 +63,10 @@ looked like "flaky CI" and been re-run until it went away. Fixed by stubbing
 * **No real Postgres or Redis.** Auth runs on in-memory SQLite; the Redis-backed
   paths are exercised elsewhere with fakes. The one test that boots the true
   `lifespan` still cannot prove a real database connection.
-* **No browser.** The frontend has 0 tests of its own; this proves the HTTP
-  contract, not that the React components call it correctly.
+* **No browser is driven by this journey suite.** The current frontend inventory
+  finds no `*.test.*` or `*.spec.*` filenames across its 34 `.tsx` files. This
+  filename-pattern scan does not rule out UI behavior tests exercised elsewhere;
+  this suite proves the HTTP contract, not that React components call it correctly.
 
 ## Offline
 

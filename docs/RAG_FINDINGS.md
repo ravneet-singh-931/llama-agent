@@ -1,30 +1,34 @@
 # RAG findings
 
-`modules/rag_optimizations.py` is **1,703 lines** — the largest module in this project —
-and until this document it had **zero findings recorded**. It is also the module with
-the best before/after numbers in the repo, all of which were buried in a table row in
-the README.
+This document consolidates six RAG-specific findings (R1–R6) and ten older,
+source-cited rows (F14–F25, with the original gaps preserved). The recorded runs,
+measurements, and named test outputs are not fresh results from the 2026-11-10
+documentation pass; run dates after that snapshot were not independently verified.
+At this checkout,
+`modules/rag_optimizations.py` is 1,704 lines and is the largest file under
+`modules/`; its size is not a current-quality measure. Runtime selection remains
+configuration-dependent: startup can choose `SimpleRAG`, `OptimizedRAG`, or the
+logged `simple_fallback` path. These findings describe recorded investigations,
+not a claim about the active profile of a live deployment.
 
-This is the fourth findings document, and it covers the part of the system users touch
-most: upload a document, ask a question, get a grounded answer.
-
-| Document | Surface | Findings |
+| Document | Surface | Scope |
 |---|---|---|
-| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | the measuring stick | 19 |
-| [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | the agents | 5 fixed, 4 open |
-| [`OBSERVABILITY_FINDINGS.md`](OBSERVABILITY_FINDINGS.md) | dashboards and traces | 3 |
-| [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md) | the cluster | 8 checks |
-| **this file** | **retrieval, ranking, caching, memory, the gate** | **6** |
+| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | the measuring stick | Historical eval cases, scoring, coverage, and judge limits; 20 numbered findings (1–15, 17–21). |
+| [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | the agents | Agent, critic, orchestration, and tool-use findings. |
+| [`OBSERVABILITY_FINDINGS.md`](OBSERVABILITY_FINDINGS.md) | dashboards and traces | Nine findings across metrics, traces, logs, and alerting. |
+| [`KUBERNETES_CHECKS.md`](KUBERNETES_CHECKS.md) | the cluster | Eight manifest/cluster checks; distinguish saved checks from live status. |
+| **this file** | **retrieval, ranking, caching, memory, the gate** | **R1–R6 plus the preserved F14–F25 source rows** |
 
-**The through-line, and it is the sharpest one in the project:**
+**The through-line in the recorded RAG investigation:**
 
-> **The components that were supposed to make retrieval better were silently disabled,
-> and the metric that would have shown it was never measured.**
+> **Some quality features reported success while an output was empty, a backend
+> had silently fallen back, or a measure had not been collected.**
 
-Two of the five findings below are the *same bug* — a quality feature that accepted a
-tiny token budget, spent it on hidden reasoning, returned an empty string, and was
-recorded as "working". Neither was caught by reading the code. Both were caught by
-measuring an output that nobody had thought to check was non-empty.
+Two of the five quality-feature findings (R2 and R4) share a hidden-reasoning
+budget failure: a completion accepted a tiny token budget, returned an empty
+string, and was recorded as working. They are distinct affected surfaces, not
+independent root causes. The audit caught the issue by measuring output, not by
+reading the intended code path.
 
 ---
 
@@ -38,7 +42,7 @@ Nth among the 6 excerpts the answer model is given.
 |---|---|---|---|---|---|
 | Vector search only | 27/38 | 32/38 | 35/38 | 0.79 | 0.29 s |
 | Hybrid (BM25 + vector) | 28/38 | 31/38 | 35/38 | 0.80 | 0.28 s |
-| **Hybrid + ONNX reranker (deployed)** | **31/38** | **34/38** | **35/38** | **0.86** | 1.25 s |
+| **Hybrid + ONNX reranker** | **31/38** | **34/38** | **35/38** | **0.86** | 1.25 s |
 
 **Three of the results in this table are negative, and they are the point.**
 
@@ -341,15 +345,18 @@ check, not a red one. Worth asking of every other gate.
 | R5 | the upload failed | a question asked earlier had reserved the memory |
 | R6 | CI gates retrieval quality | the gate could not detect the reranker disappearing |
 
-**Five of the six are features that reported success while doing nothing, doing
-something else, or refusing to look.** None threw an error. None looked wrong in code review. Each was found
-by measuring an output rather than a code path — the ranking position, the rejection
-count, the wrong answer, the summary length, the memory high-water mark.
+**Five of the six findings concern a feature or gate that appeared to work while
+doing nothing, doing something else, or failing to detect a regression.** R5 is
+different: it traces an upload failure to memory retained by an earlier query.
+None of these investigations is proof that every current deployment behaves the
+same way. The recorded probes measured ranking position, rejection count, answer
+cache behavior, summary length, process memory, and gate sensitivity.
 
-**This is the same finding as the eval part of this project, moved down one layer.**
-There, 17 of 19 findings were in the measuring stick rather than the thing measured.
-Here, four of five are in quality features that were never measured at all. In both
-cases the system was confident and wrong rather than broken and loud.
+**The connection to the eval findings is methodological, not a directly comparable
+ratio.** An earlier eval summary counted 17 of 19 findings in the measuring stick;
+the current `EVAL_FINDINGS.md` has 20 numbered findings (1–15, 17–21). Those are
+different snapshots and scopes. The reusable lesson is to check the observed output
+and the denominator before calling a feature or a gate effective.
 
 ---
 

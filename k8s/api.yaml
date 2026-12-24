@@ -113,16 +113,17 @@ spec:
 
           # image: Docker image for the API
           #   - Built by CI (.github/workflows/main.yml) on every main push
-          #   - CD (.github/workflows/main.yml) pushes an immutable tag per commit
-          #     (:<git sha>) and renders it into this manifest (k8s/apply-app.sh), so
-          #     every deploy is one traceable rollout. :v7 is only the bootstrap tag.
+          #   - CI defines a commit-labelled tag per commit (:<git sha>) and
+          #     k8s/apply-app.sh renders it into this manifest for one rollout.
+          #     Docker Hub tag immutability is not enforced; pin the digest when
+          #     content-addressed identity is required. :v7 is the bootstrap tag.
           image: ravneet231/llama-agent:v7
 
           # imagePullPolicy: When to pull image
           #   - IfNotPresent: Only pull if not already cached on node
           #   - Always: Always pull (for :latest)
           #   - Never: Never pull (for local images)
-          #   - Safe here because CD always deploys a NEW immutable sha tag
+          #   - Tag is commit-labelled, but tag immutability is not registry-enforced
           imagePullPolicy: IfNotPresent
 
           # command: Override Docker CMD (what to run)
