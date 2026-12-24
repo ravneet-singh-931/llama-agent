@@ -97,8 +97,9 @@ infra → app → ingress → monitoring → backups/HPA/PDB → NetworkPolicies
 > `kubectl -n llama-agent delete pvc uploads-pvc`.
 
 > **Staging vs production:** give the GitHub `staging` and `production` environments
-> their own `KUBE_CONFIG` (and app secrets) as *environment* secrets, so the two
-> deploy jobs never target the same cluster.
+> their own `KUBE_CONFIG` and app secrets, including a random `MCP_AUTH_TOKEN` of at
+> least 32 characters. Each environment uses the same token for its API and MCP
+> Deployment, but staging and production should have distinct tokens.
 
 > ⚠️ **Port 80 clash:** the Compose stack's `nginx` service also binds host port
 > 80/443, which conflicts with the Kubernetes ingress. Run **either** Compose **or**

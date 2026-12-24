@@ -164,6 +164,7 @@ services:
       - GROQ_API_KEY_FILE=/run/secrets/groq_api_key  # Read from secret file
       - JWT_SECRET_KEY_FILE=/run/secrets/jwt_secret_key
       - TAVILY_API_KEY_FILE=/run/secrets/tavily_api_key
+      - MCP_AUTH_TOKEN_FILE=/run/secrets/mcp_auth_token
       - ENVIRONMENT=production
       # Enable 7-feature OptimizedRAG pipeline (Hybrid Search, Cross-Encoder Reranker, etc.)
       - USE_OPTIMIZED_RAG=true
@@ -178,6 +179,7 @@ services:
       - jwt_secret_key
       - tavily_api_key
       - postgres_password
+      - mcp_auth_token
     depends_on:
       postgres:
         condition: service_healthy  # Wait until postgres healthcheck passes
@@ -211,11 +213,20 @@ services:
     environment:
       - GROQ_API_KEY_FILE=/run/secrets/groq_api_key
       - TAVILY_API_KEY_FILE=/run/secrets/tavily_api_key
+      - MCP_AUTH_TOKEN_FILE=/run/secrets/mcp_auth_token
+      - ENVIRONMENT=production
+      - REDIS_URL=redis://redis:6379
+      - MCP_RATE_LIMIT_PER_MINUTE=${MCP_RATE_LIMIT_PER_MINUTE:-60}
+      - MCP_RATE_LIMIT_PER_HOUR=${MCP_RATE_LIMIT_PER_HOUR:-1000}
       - LLM_MODEL_STRONG=${LLM_MODEL_STRONG:-qwen/qwen3.8-27b}
       - LLM_MODEL_FAST=${LLM_MODEL_FAST:-openai/gpt-oss-20b}
     secrets:
       - groq_api_key
       - tavily_api_key
+      - mcp_auth_token
+    depends_on:
+      redis:
+        condition: service_healthy
     command: python mcp_agents_server.py --transport sse --port 8001 --host 0.0.0.0  # Run MCP server
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; s=socket.create_connection(('localhost', 8001), timeout=5); s.close()"]  # Check TCP port
@@ -406,6 +417,8 @@ secrets:
     file: ./secrets/grafana_admin_password.txt
   tavily_api_key:
     file: ./secrets/tavily_api_key.txt
+  mcp_auth_token:
+    file: ./secrets/mcp_auth_token.txt
 
 
 # ============================================

@@ -164,35 +164,59 @@ again. The surviving answer and citation confirm indexed chunks persisted.
 
 ---
 
-## Step 5 - MCP server (public web service)
+## Step 5 - MCP server (public web service, Bearer-authenticated)
 
 **Render stopped offering Private Services on the free plan**, and a blueprint is
 all-or-nothing, so `type: pserv` failed the entire deploy with
 `service type is not available for this plan` - the API included. It now runs as a
-free **web** service: same image, same command, no plan restriction.
+free **web** service. The URL is public, but the MCP process requires a Bearer token
+on both `/sse` and `/messages/` and fails production startup if its token is missing,
+a placeholder, or shorter than 32 characters.
 
-1. Wait for both services to show **Live** in the blueprint.
-2. Copy the MCP service URL: `https://llama-agent-mcp.onrender.com`
-3. On the **API** service, set `MCP_SERVER_URL`:
+1. Generate one random secret locally:
+
+   ```bash
+   python -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+
+   Keep it in your password manager; do not commit it or paste it into logs/issues.
+2. Set `MCP_AUTH_TOKEN` to that exact same value in the **API** and **MCP** Render
+   services. `render.yaml` declares it as `sync: false` in both. Also set `REDIS_URL`
+   on the MCP service (the same Upstash URL used by the API) so request limits are
+   shared across MCP replicas; without Redis, the limiter falls back to process-local
+   memory.
+3. Wait for both services to show **Live**. Copy the MCP URL, usually
+   `https://llama-agent-mcp.onrender.com`.
+4. On the **API** service, set `MCP_SERVER_URL` to the SSE endpoint:
 
    ```
    https://llama-agent-mcp.onrender.com/sse
    ```
 
-   The `/sse` suffix matters - it is the transport path, not the root.
-4. Redeploy the API.
+   The `/sse` suffix matters - it is the transport path, not the root. Redeploy the
+   API after changing its URL or token.
 
-**Check:** open `https://YOUR-API.onrender.com/mcp/status`. You should get JSON with
-`"connected": true` and a list of five tools.
+**Checks:** a request without a token must be rejected, and the API's authenticated
+MCP client must connect successfully:
 
-> **The API boots without this.** `MCP_SERVER_URL` is read when `/mcp/*` is called,
-> never at startup (`modules/mcp_client.py:29`), so a wrong value costs you a 5 s
-> timeout on one endpoint, not a failed deploy.
->
-> **Exposure, stated plainly:** `mcp_agents_server.py` has no authentication. Anyone
-> with the URL can open `/sse` and run agents on your Groq quota. `POST /mcp/tools`
-> on the API does require a logged-in user, so demo it there rather than against the
-> raw endpoint.
+```bash
+curl -i https://llama-agent-mcp.onrender.com/sse
+# expect HTTP 401
+curl -i https://YOUR-API.onrender.com/mcp/status
+# expect JSON with "connected": true and the seven advertised tools
+```
+
+The default MCP limit is 60 HTTP requests/minute and 1,000/hour per client address
+seen by the server; set `MCP_RATE_LIMIT_PER_MINUTE` or
+`MCP_RATE_LIMIT_PER_HOUR` on the MCP service to tune it. The shared Bearer token is
+not a per-user credential: direct clients need the token, and operators must protect
+and rotate it on both services together. The API's `POST /mcp/tools` also requires a
+logged-in user.
+
+> **The API boots without the MCP connection settings.** `MCP_SERVER_URL` is read
+> when `/mcp/*` is called, not at startup (`modules/mcp_client.py`). Missing or
+> mismatched URL/token settings make those MCP calls fail, rather than exposing an
+> unauthenticated server.
 
 ## Step 6 - Vercel (the frontend)
 

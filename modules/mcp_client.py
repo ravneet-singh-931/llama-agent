@@ -13,6 +13,9 @@ Protocol flow (per the MCP specification):
        - tools/call                (invoke a tool)
   3. JSON-RPC responses arrive back on the SSE stream
 
+When MCP_AUTH_TOKEN is configured, the client sends it as an Authorization:
+Bearer header on the SSE connection and message POSTs.
+
 Why this exists: the frontend -> REST API -> MCP server (SSE) -> agents
 chain means the MCP protocol is a real integration technology in this
 project, not just a standalone service.
@@ -23,6 +26,7 @@ from typing import Any, Dict, List
 
 from mcp import ClientSession
 from mcp.client.sse import sse_client
+from modules.secrets import get_secret
 
 # The MCP server's SSE endpoint on the internal Docker network.
 # Overridable via env for local testing (e.g. http://localhost:8001/sse).
@@ -35,10 +39,17 @@ SSE_CONNECT_TIMEOUT = float(os.getenv("MCP_SSE_CONNECT_TIMEOUT", "5"))
 SSE_READ_TIMEOUT = float(os.getenv("MCP_SSE_READ_TIMEOUT", "300"))
 
 
+def _mcp_auth_headers() -> Dict[str, str]:
+    """Return the shared server-to-server Bearer credential when configured."""
+    token = (get_secret("MCP_AUTH_TOKEN", default="") or "").strip()
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
 async def _open_session():
     """Open an MCP session over SSE (context manager)."""
     return sse_client(
         MCP_SERVER_URL,
+        headers=_mcp_auth_headers(),
         timeout=SSE_CONNECT_TIMEOUT,
         sse_read_timeout=SSE_READ_TIMEOUT,
     )

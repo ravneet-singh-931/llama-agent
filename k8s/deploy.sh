@@ -21,6 +21,7 @@
 #   secrets/postgres_password.txt     (required)
 #   secrets/groq_api_key.txt          (required)
 #   secrets/jwt_secret_key.txt        (required)
+#   secrets/mcp_auth_token.txt         (required; >=32 chars, shared by API and MCP)
 #   secrets/grafana_admin_password.txt(required for monitoring)
 #   secrets/tavily_api_key.txt        (optional - web search)
 # The script FAILS LOUDLY if a required file is missing, empty, or still a
@@ -144,6 +145,11 @@ else
     PG_PASSWORD="$(read_secret postgres_password.txt true)"
     GROQ_KEY="$(read_secret groq_api_key.txt true)"
     JWT_KEY="$(read_secret jwt_secret_key.txt true)"
+    MCP_TOKEN="$(read_secret mcp_auth_token.txt true)"
+    if [ "${#MCP_TOKEN}" -lt 32 ]; then
+        echo "❌ secrets/mcp_auth_token.txt must contain at least 32 characters." >&2
+        exit 1
+    fi
     TAVILY_KEY="$(read_secret tavily_api_key.txt false)"
 
     kubectl -n "$NAMESPACE" create secret generic db-secrets \
@@ -157,9 +163,10 @@ else
         --from-literal=redis-url="redis://redis-service:6379" \
         --from-literal=groq-api-key="$GROQ_KEY" \
         --from-literal=jwt-secret-key="$JWT_KEY" \
+        --from-literal=mcp-auth-token="$MCP_TOKEN" \
         --from-literal=tavily-api-key="$TAVILY_KEY" \
         --dry-run=client -o yaml | kubectl apply -f -
-    unset PG_PASSWORD GROQ_KEY JWT_KEY TAVILY_KEY
+    unset PG_PASSWORD GROQ_KEY JWT_KEY MCP_TOKEN TAVILY_KEY
 fi
 
 GRAFANA_PW="$(read_secret grafana_admin_password.txt true)"

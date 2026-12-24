@@ -244,3 +244,35 @@ def test_the_transport_timeouts_come_from_the_environment(monkeypatch):
         "the read timeout must exceed the connect timeout, or a slow tool call "
         "is cut off before the connection is even established"
     )
+
+
+def test_sse_transport_sends_the_shared_bearer_token(monkeypatch):
+    token = "mcp-client-test-secret-0123456789abcdef0123456789"
+    monkeypatch.setenv("MCP_AUTH_TOKEN", token)
+    monkeypatch.delenv("MCP_AUTH_TOKEN_FILE", raising=False)
+    calls = {}
+    sentinel = object()
+
+    def fake_sse_client(url, **kwargs):
+        calls["url"] = url
+        calls.update(kwargs)
+        return sentinel
+
+    monkeypatch.setattr(mcp_client, "sse_client", fake_sse_client)
+    assert _run(mcp_client._open_session()) is sentinel
+    assert calls["headers"] == {"Authorization": f"Bearer {token}"}
+    assert calls["url"] == mcp_client.MCP_SERVER_URL
+
+
+def test_sse_transport_omits_auth_header_when_no_token_is_configured(monkeypatch):
+    monkeypatch.delenv("MCP_AUTH_TOKEN", raising=False)
+    monkeypatch.delenv("MCP_AUTH_TOKEN_FILE", raising=False)
+    calls = {}
+
+    def fake_sse_client(url, **kwargs):
+        calls.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(mcp_client, "sse_client", fake_sse_client)
+    _run(mcp_client._open_session())
+    assert calls["headers"] == {}

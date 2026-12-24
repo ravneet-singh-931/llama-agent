@@ -17,7 +17,7 @@
 # TRANSPORT: SSE (Server-Sent Events)
 # ------------------------------------
 # - SSE = HTTP streaming (server pushes events to client)
-# - Endpoint: http://mcp-server:8001/sse (and /messages/)
+# - Endpoint: http://mcp-server:8001/sse (and /messages/); both require MCP_AUTH_TOKEN
 # - Alternative: stdio (for subprocess, not used in k8s)
 #
 # WHY 1 REPLICA?
@@ -48,7 +48,8 @@
 # 4. Service creates DNS: llama-agent-mcp-server-service → Pod IP
 # 5. API and Ingress connect via that DNS
 # 6. Verify: kubectl logs -f deployment/llama-agent-mcp-server -n llama-agent
-#            kubectl exec -n llama-agent deploy/llama-agent-mcp-server -- curl http://localhost:8001/sse
+#            port-forward the Service, then use the shared Bearer token for /sse;
+#            a request without Authorization must return HTTP 401 (see below).
 # ============================================================================
 
 # --------------------------------------------------------------------------
@@ -125,6 +126,21 @@ spec:
                   name: app-secrets
                   key: groq-api-key
 
+            - name: MCP_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: mcp-auth-token
+
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: redis-url
+
+            - name: ENVIRONMENT
+              value: production
+
             - name: LLM_MODEL_STRONG
               value: qwen/qwen3.8-27b
             - name: LLM_MODEL_FAST
@@ -178,5 +194,7 @@ spec:
 
 # 💡 LEARNER TIP: Test MCP server
 #   kubectl port-forward -n llama-agent svc/llama-agent-mcp-server-service 8001:8001
-#   curl http://localhost:8001/sse  (should stream events)
+#   TOKEN="$(cat secrets/mcp_auth_token.txt)"
+#   curl -N -H "Authorization: Bearer $TOKEN" http://localhost:8001/sse  (streams events)
+#   curl -i http://localhost:8001/sse  (without the token, expect HTTP 401)
 #   Or via API: curl http://llama-agent.local/mcp/status

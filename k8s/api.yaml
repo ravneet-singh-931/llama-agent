@@ -37,7 +37,7 @@
 # ----------------
 # - Connects TO: postgres-service, redis-service, chromadb-service, mcp-server, phoenix
 # - Connected FROM: Ingress (via Service), frontend, web
-# - Env vars from Secrets: app-secrets (database-url, redis-url, groq-api-key, jwt-secret-key)
+# - Env vars from Secrets: app-secrets (database-url, redis-url, groq-api-key, jwt-secret-key, mcp-auth-token)
 #
 # FLOW:
 # -----
@@ -202,6 +202,13 @@ spec:
             #   - The API calls this for multi-agent tasks
             - name: MCP_SERVER_URL
               value: http://llama-agent-mcp-server-service:8001/sse
+
+            # Shared Bearer secret for the API's MCP SSE client.
+            - name: MCP_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: mcp-auth-token
 
             # LLM_MODEL_STRONG: Strong model for one-shot answers
             - name: LLM_MODEL_STRONG

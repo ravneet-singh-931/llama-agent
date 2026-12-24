@@ -13,7 +13,10 @@ docker compose logs api          # what failed?
 
 **The most common cause is a missing secret file.** `docker compose` mounts
 `secrets/*.txt` into `/run/secrets/`; if the file is absent the container starts and
-then exits. `docker compose logs api` says which one.
+then exits. `docker compose logs api` says which one. The separate MCP service also
+needs `secrets/mcp_auth_token.txt`; generate a strong random value and keep it mounted
+for both the API and MCP containers. A production MCP server intentionally refuses
+to start without the shared token or with fewer than 32 characters.
 
 ## Groq API key error
 

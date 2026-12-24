@@ -12,12 +12,13 @@ have noticed if it stopped importing, lost a tool, or lost its host check.
 The k8s manifests themselves are reviewed separately and are out of scope here.
 This is about the Python process those manifests run.
 
-What is asserted is deliberately shallow: the module imports, the seven tools
-that its own docstring advertises are registered, and the DNS-rebinding
-protection is configured. Nothing here calls an LLM or starts a server.
+The tests stay offline: they assert the seven registered tools, the existing
+Host/DNS-rebinding allowlist, startup token policy, Bearer enforcement on both
+SSE routes, and HTTP rate limiting. They do not call an LLM or start a server.
 """
 
 import os
+import subprocess  # nosec B404 - used only with fixed Python argv in CLI tests below
 import sys
 
 import pytest
@@ -27,7 +28,28 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 @pytest.fixture(scope="module")
 def server():
-    return pytest.importorskip("mcp_agents_server")
+    # Import the module with an explicit test-only credential: production SSE
+    # startup is intentionally fail-closed, while ordinary test imports must
+    # not inherit a machine's deployment environment or secret-file setting.
+    old_environment = os.environ.get("ENVIRONMENT")
+    old_token = os.environ.get("MCP_AUTH_TOKEN")
+    old_token_file = os.environ.pop("MCP_AUTH_TOKEN_FILE", None)
+    os.environ["ENVIRONMENT"] = "development"
+    os.environ["MCP_AUTH_TOKEN"] = "test-mcp-bearer-token-0123456789abcdef0123456789abcdef"
+    try:
+        module = pytest.importorskip("mcp_agents_server")
+        yield module
+    finally:
+        if old_environment is None:
+            os.environ.pop("ENVIRONMENT", None)
+        else:
+            os.environ["ENVIRONMENT"] = old_environment
+        if old_token is None:
+            os.environ.pop("MCP_AUTH_TOKEN", None)
+        else:
+            os.environ["MCP_AUTH_TOKEN"] = old_token
+        if old_token_file is not None:
+            os.environ["MCP_AUTH_TOKEN_FILE"] = old_token_file
 
 
 def _registered_tools(server):
@@ -157,7 +179,118 @@ def test_a_successful_tool_returns_its_value(server):
     assert server._run_with_timeout(lambda: "all good") == "all good"
 
 
-def test_public_hostnames_are_allowed_by_the_host_check():
+def test_static_bearer_verifier_accepts_only_the_configured_secret(server):
+    import asyncio
+
+    accepted = asyncio.run(server._mcp_token_verifier.verify_token(server._MCP_AUTH_TOKEN))
+    rejected = asyncio.run(server._mcp_token_verifier.verify_token("wrong-token"))
+
+    assert accepted is not None
+    assert accepted.client_id == "mcp-shared-bearer"
+    assert rejected is None
+
+
+def test_sse_startup_requires_a_token_and_enforces_production_strength(server):
+    with pytest.raises(ValueError, match="MCP_AUTH_TOKEN is required"):
+        server._validate_sse_startup_config("sse", "development", "")
+    with pytest.raises(ValueError, match="at least 32 characters"):
+        server._validate_sse_startup_config("sse", "production", "short")
+    with pytest.raises(ValueError, match="must not be a placeholder"):
+        server._validate_sse_startup_config(
+            "sse", "production", "GENERATE_A_RANDOM_SECRET_AND_SET_ON_BOTH_SERVICES"
+        )
+
+    # Local stdio is a subprocess transport and does not expose an HTTP endpoint.
+    server._validate_sse_startup_config("stdio", "production", "")
+    server._validate_sse_startup_config("sse", "production", "x" * 32)
+
+
+def test_production_sse_cli_fails_closed_without_a_token(server):
+    env = os.environ.copy()
+    env["ENVIRONMENT"] = "production"
+    env["PYTHON_DOTENV_DISABLED"] = "1"
+    env.pop("MCP_AUTH_TOKEN", None)
+    env.pop("MCP_AUTH_TOKEN_FILE", None)
+    script = os.path.join(os.path.dirname(__file__), "..", "mcp_agents_server.py")
+    result = subprocess.run(  # nosec B603 - fixed Python executable and script argv
+        [sys.executable, script, "--transport", "sse"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+    assert result.returncode == 2
+    assert "MCP_AUTH_TOKEN is required for SSE transport" in result.stderr
+
+
+def test_sse_app_fails_closed_if_imported_without_a_token(server):
+    env = os.environ.copy()
+    env["PYTHON_DOTENV_DISABLED"] = "1"
+    env.pop("MCP_AUTH_TOKEN", None)
+    env.pop("MCP_AUTH_TOKEN_FILE", None)
+    code = (
+        "import mcp_agents_server as server; "
+        "from starlette.testclient import TestClient; "
+        "client = TestClient(server.mcp.sse_app(), base_url='http://localhost'); "
+        "response = client.get('/sse'); print(response.status_code); client.close()"
+    )
+    result = subprocess.run(  # nosec B603 - fixed Python executable and fixed inline test code
+        [sys.executable, "-c", code],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().endswith("401")
+
+
+def test_sse_and_message_routes_reject_missing_or_invalid_bearer_tokens(server):
+    from starlette.testclient import TestClient
+    from modules.security import SimpleRateLimiter
+
+    app = server._build_sse_app(SimpleRateLimiter(requests_per_minute=100, requests_per_hour=1000))
+    with TestClient(app, base_url="http://localhost") as client:
+        assert client.get("/sse").status_code == 401
+        assert client.get("/sse", headers={"Authorization": "Bearer wrong"}).status_code == 401
+        assert client.post("/messages/?session_id=not-a-session", json={}).status_code == 401
+        assert client.post(
+            "/messages/?session_id=not-a-session",
+            headers={"Authorization": "Bearer wrong"},
+            json={},
+        ).status_code == 401
+        authorized = client.post(
+            "/messages/?session_id=not-a-session",
+            headers={"Authorization": f"Bearer {server._MCP_AUTH_TOKEN}"},
+            json={},
+        )
+        # The token is accepted and the request reaches the SSE transport; the
+        # intentionally invalid session ID is rejected there with HTTP 400.
+        assert authorized.status_code == 400
+
+
+def test_mcp_rate_limit_covers_sse_and_message_http_requests(server, monkeypatch):
+    from starlette.testclient import TestClient
+    from modules.security import SimpleRateLimiter
+
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    limiter = SimpleRateLimiter(requests_per_minute=1, requests_per_hour=10)
+    app = server._build_sse_app(limiter)
+    with TestClient(app, base_url="http://localhost") as client:
+        first = client.get("/sse")
+        second = client.post("/messages/?session_id=not-a-session", json={})
+
+    assert first.status_code == 401
+    assert second.status_code == 429
+    assert second.headers["retry-after"] == "60"
+    assert second.json()["error"] == "rate_limit_exceeded"
+
+
+def test_public_hostnames_are_allowed_by_the_host_check(server):
     """The DNS-rebinding check must accept the deployed hostname.
 
     Regression test for a live failure. mcp_agents_server.py validates the Host
@@ -171,12 +304,9 @@ def test_public_hostnames_are_allowed_by_the_host_check():
       - the SDK has no subdomain wildcards, so "*.onrender.com" silently never
         matches. Only exact hosts and "host:*" port patterns work.
     """
-    import importlib
-
     from mcp.server.transport_security import TransportSecurityMiddleware
 
-    mod = importlib.import_module("mcp_agents_server")
-    mw = TransportSecurityMiddleware(mod.mcp.settings.transport_security)
+    mw = TransportSecurityMiddleware(server.mcp.settings.transport_security)
 
     # The rejected hostname from the live deploy.
     assert mw._validate_host("llama-agent-mcp.onrender.com")
@@ -189,13 +319,12 @@ def test_public_hostnames_are_allowed_by_the_host_check():
     assert not mw._validate_host("evil.example.com")
 
 
-def test_extra_hosts_env_adds_both_forms(monkeypatch):
+def test_extra_hosts_env_adds_both_forms(server, monkeypatch):
     """MCP_ALLOWED_HOSTS extends the allowlist without a code change."""
     import importlib
 
     monkeypatch.setenv("MCP_ALLOWED_HOSTS", "a.example.com, b.example.com")
-    mod = importlib.import_module("mcp_agents_server")
-    importlib.reload(mod)
+    mod = importlib.reload(server)
 
     allowed = mod.mcp.settings.transport_security.allowed_hosts
     for host in ("a.example.com", "a.example.com:*", "b.example.com", "b.example.com:*"):
