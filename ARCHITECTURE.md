@@ -16,7 +16,7 @@ flowchart LR
     subgraph Render["Render"]
         API["FastAPI API<br/>REST + WebSocket"]
         Specialists["Five specialist roles<br/>two independent runtimes"]
-        MCP["MCP Agent Server<br/>public SSE · 5 role tools"]
+        MCP["MCP Agent Server<br/>public Bearer-auth SSE · 7 tools"]
         Phoenix["Phoenix tracing<br/>OTLP collector"]
     end
     subgraph Railway["Railway"]
@@ -39,7 +39,7 @@ flowchart LR
     API -->|Direct /chat specialist route| Specialists
     API -->|General / RAG calls| Groq
     Specialists -->|Specialist LLM calls| Groq
-    API -->|API MCP client · SSE| MCP
+    API -->|API MCP client · Bearer-auth SSE| MCP
     MCP -->|Exposes roles as MCP tools| Specialists
     API -->|Bearer-auth HTTPS| Gateway
     Gateway -->|Railway private network| Chroma
@@ -57,9 +57,12 @@ server exposes the five roles as MCP tools (`research_agent`, `coder_agent`,
 `team_status`. When the authenticated `/mcp/tools` route is used, the API's MCP
 client connects to the separate server over SSE. Role-tool handlers run in the
 MCP process and instantiate their own orchestrator; the agents themselves are
-not separate SSE services. The raw SSE endpoint is public and unauthenticated,
-so login on `/mcp/tools` does not protect direct calls to that endpoint. This
-optional integration path is not a hop on every `/chat` request.
+not separate SSE services. The public SSE URL requires a shared Bearer token
+on both `/sse` and `/messages/`; the server also applies per-client request
+limits and refuses production startup without a strong token. Login on
+`/mcp/tools` is an additional API-side check, not a replacement for protecting
+the shared secret. This optional integration path is not a hop on every `/chat`
+request.
 
 Grafana Cloud supplies managed Prometheus and Grafana; the diagram does not
 imply a standalone Prometheus deployment.
@@ -122,7 +125,7 @@ flowchart TB
     Route -->|General request| GeneralAgent["General ReAct agent<br/>inside the API process"]
     GeneralAgent -->|LLM calls| Groq
 
-    API -->|/mcp/tools (login) · API MCP client / SSE| MCP["Render MCP Agent Server<br/>public SSE · 5 role tools"]
+    API -->|/mcp/tools (login) · API MCP client · Bearer-auth SSE| MCP["Render MCP Agent Server<br/>public Bearer-auth SSE · 7 tools"]
     MCP -->|Dispatches tool handler locally| MCPTools["5 role tools + collaborate<br/>+ team_status"]
     MCPTools -->|Specialist LLM calls| Groq
     Groq -->|Tool-agent output| MCPTools
@@ -144,9 +147,10 @@ exposes `research_agent`, `coder_agent`, `writer_agent`, `analyzer_agent`, and
 `planner_agent` as tools, plus `collaborate` and `team_status`. Role-tool
 handlers instantiate their own orchestrator and invoke the roles in-process;
 SSE connects only the API client and MCP server, not the agents to each other.
-The raw SSE endpoint itself is public and unauthenticated. This MCP path is not
-a hop on every `/chat` request. The API persists conversation history to
-PostgreSQL and uses Redis for shared facts and other shared state.
+The public raw SSE URL requires the shared Bearer secret on both transport
+routes and applies rate limits; the API's login check is an additional boundary.
+This MCP path is not a hop on every `/chat` request. The API persists conversation
+history to PostgreSQL and uses Redis for shared facts and other shared state.
 
 ### 3. Observability flow
 
@@ -175,7 +179,7 @@ flowchart LR
     subgraph Render["Render"]
         API["FastAPI API"]
         Agents["Five specialist roles<br/>logical roles, two runtimes"]
-        MCP["MCP Agent Server<br/>public SSE · 5 role tools"]
+        MCP["MCP Agent Server<br/>public Bearer-auth SSE · 7 tools"]
         Phoenix["Phoenix tracing<br/>OTLP collector"]
     end
     subgraph Railway["Railway"]
@@ -213,10 +217,12 @@ before forwarding to Chroma over Railway's private network, and leaves only
 `research_agent`, `coder_agent`, `writer_agent`, `analyzer_agent`, and
 `planner_agent` as tools, plus `collaborate` and `team_status`. FastAPI's
 login-protected `/mcp/tools` route uses the API's MCP client to call those tools
-over SSE. The raw MCP endpoint is public and unauthenticated. Tool handlers run
-in the MCP process and instantiate their own orchestrator to invoke specialist
-roles in-process; SSE connects the API client to the MCP server, not the agent
-roles to each other. This is separate from the API's direct `/chat`
+over SSE with the shared Bearer token. The public MCP URL requires that token on
+both `/sse` and `/messages/`, applies per-client request limits, and refuses
+production startup without a strong token. Tool handlers run in the MCP process
+and instantiate their own orchestrator to invoke specialist roles in-process;
+SSE connects the API client to the MCP server, not the agent roles to each other.
+This is separate from the API's direct `/chat`
 orchestration path: both processes instantiate the same logical roles, not one
 shared orchestrator. Phoenix receives OTLP HTTP at `/v1/traces`; it is also
 unauthenticated, traces can contain prompts and completions, retention is seven

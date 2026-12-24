@@ -16,6 +16,8 @@ Agents exposed as tools:
 Run: python mcp_agents_server.py
 """
 
+import hmac
+import json
 import os
 import sys
 
@@ -30,14 +32,18 @@ except ImportError:
 load_dotenv()
 
 from mcp.server.fastmcp import FastMCP
+from mcp.server.auth.provider import AccessToken
+from mcp.server.auth.settings import AuthSettings
 from mcp.server.transport_security import TransportSecuritySettings
+from starlette.concurrency import run_in_threadpool
 
 # Import our multi-agent system
+from concurrent.futures import ThreadPoolExecutor
+import logging
 from multi_agent import MultiAgentOrchestrator
 from modules.secrets import get_secret
+from modules.security import SimpleRateLimiter
 from modules.security_hardening import detect_prompt_injection
-import logging
-from concurrent.futures import ThreadPoolExecutor
 
 logging.basicConfig(level=logging.INFO)
 _logger = logging.getLogger("mcp_agents_server")
@@ -66,6 +72,126 @@ def _extra_hosts_env():
     return out
 
 
+# The API and the MCP process share this secret. Read it using the same
+# Docker/Kubernetes *_FILE convention as the model keys, but never log it.
+_MCP_AUTH_TOKEN = (get_secret("MCP_AUTH_TOKEN", default="") or "").strip()
+
+
+def _validate_sse_startup_config(transport: str, environment: str, token: str) -> None:
+    """Fail closed before starting SSE when its bearer credential is missing.
+
+    Production additionally refuses short tokens. A 32-byte random token encoded
+    with ``secrets.token_urlsafe`` is 43 characters and satisfies this floor.
+    Stdio is a local subprocess transport and does not use HTTP bearer auth.
+    """
+    if transport != "sse":
+        return
+    if not token or not token.strip():
+        raise ValueError(
+            "MCP_AUTH_TOKEN is required for SSE transport; configure the same "
+            "secret on the MCP server and its API client"
+        )
+    if environment.strip().lower() in {"production", "prod"}:
+        normalized = token.strip().lower()
+        if len(normalized) < 32:
+            raise ValueError(
+                "MCP_AUTH_TOKEN must be at least 32 characters in production; "
+                "generate a random token and configure it as a secret"
+            )
+        if any(marker in normalized for marker in ("your_", "generate_", "change_me", "change-me", "placeholder")):
+            raise ValueError("MCP_AUTH_TOKEN must not be a placeholder in production")
+
+
+class _StaticBearerTokenVerifier:
+    """Verify the deployment's shared opaque Bearer token in constant time."""
+
+    def __init__(self, expected_token: str):
+        self._expected_token = expected_token
+
+    async def verify_token(self, token: str) -> AccessToken | None:
+        if not self._expected_token or not hmac.compare_digest(
+            token.encode("utf-8"), self._expected_token.encode("utf-8")
+        ):
+            return None
+        return AccessToken(token=token, client_id="mcp-shared-bearer", scopes=[])
+
+
+# FastMCP's native auth middleware protects both /sse and /messages/. Always
+# install the verifier, even when the token is empty: then constructing the app
+# through any ASGI entry point still fails closed instead of disabling auth.
+# The CLI separately rejects a missing token before starting SSE. There is no
+# OAuth issuer/provider here: the invalid-domain issuer is required by the SDK's
+# AuthSettings model but is not published because no resource URL/provider is
+# configured. The actual credential is the static Bearer token above.
+_mcp_token_verifier = _StaticBearerTokenVerifier(_MCP_AUTH_TOKEN)
+_mcp_auth_settings = AuthSettings(
+    issuer_url="https://llama-agent-mcp.invalid",
+    resource_server_url=None,
+    required_scopes=[],
+)
+
+
+def _positive_limit_from_env(name: str, default: int) -> int:
+    raw = os.getenv(name, str(default))
+    try:
+        value = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} must be a positive integer") from exc
+    if value < 1:
+        raise ValueError(f"{name} must be a positive integer")
+    return value
+
+
+_mcp_rate_limiter = SimpleRateLimiter(
+    requests_per_minute=_positive_limit_from_env("MCP_RATE_LIMIT_PER_MINUTE", 60),
+    requests_per_hour=_positive_limit_from_env("MCP_RATE_LIMIT_PER_HOUR", 1000),
+)
+
+
+class _MCPRateLimitMiddleware:
+    """Throttle MCP HTTP requests by the client address seen by the ASGI app."""
+
+    def __init__(self, app, limiter: SimpleRateLimiter):
+        self.app = app
+        self.limiter = limiter
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        client = scope.get("client")
+        address = client[0] if client else "unknown"
+        limited, message = await run_in_threadpool(
+            self.limiter.is_rate_limited, f"mcp:{address}"
+        )
+        if not limited:
+            await self.app(scope, receive, send)
+            return
+
+        body = json.dumps({
+            "error": "rate_limit_exceeded",
+            "message": message or "MCP request rate limit exceeded",
+        }).encode("utf-8")
+        retry_after = "3600" if "per hour" in message.lower() else "60"
+        await send({
+            "type": "http.response.start",
+            "status": 429,
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(body)).encode("ascii")),
+                (b"retry-after", retry_after.encode("ascii")),
+            ],
+        })
+        await send({"type": "http.response.body", "body": body})
+
+
+def _build_sse_app(rate_limiter=None):
+    """Compose SDK auth/Host protections with the outer HTTP rate limiter."""
+    limiter = _mcp_rate_limiter if rate_limiter is None else rate_limiter
+    return _MCPRateLimitMiddleware(mcp.sse_app(), limiter)
+
+
 # Create the MCP server.
 # NOTE: FastMCP auto-enables DNS rebinding protection (Host header validation)
 # when constructed with a loopback host. We bind to 0.0.0.0 for Docker, so we
@@ -78,6 +204,8 @@ mcp = FastMCP(
     "Llama Agent Multi-Agent Team",
     host="0.0.0.0",
     port=8001,
+    auth=_mcp_auth_settings,
+    token_verifier=_mcp_token_verifier,
     transport_security=TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
         allowed_hosts=[
@@ -362,6 +490,16 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
+    if args.transport == "sse":
+        try:
+            _validate_sse_startup_config(
+                args.transport,
+                os.getenv("ENVIRONMENT", "development"),
+                _MCP_AUTH_TOKEN,
+            )
+        except ValueError as exc:
+            parser.error(str(exc))
+
     print("=" * 60)
     print("  MCP Agent Server - Starting...")
     print(f"  Agents: Research, Coder, Writer, Analyzer, Planner")
@@ -371,9 +509,24 @@ if __name__ == "__main__":
         print(f"  Messages: http://{args.host}:{args.port}/messages/")
     print("=" * 60)
 
-    # Run the MCP server with SSE transport for Docker or stdio for subprocess
+    # SSE uses the SDK app with an outer rate limiter; the SDK's native Bearer
+    # middleware and TransportSecuritySettings continue to guard the routes.
     if args.transport == "sse":
-        # Set host and port via settings object
+        import anyio
+        import uvicorn
+
         mcp.settings.host = args.host
         mcp.settings.port = args.port
-    mcp.run(transport=args.transport)
+
+        async def _serve_sse():
+            config = uvicorn.Config(
+                _build_sse_app(),
+                host=mcp.settings.host,
+                port=mcp.settings.port,
+                log_level=mcp.settings.log_level.lower(),
+            )
+            await uvicorn.Server(config).serve()
+
+        anyio.run(_serve_sse)
+    else:
+        mcp.run(transport=args.transport)

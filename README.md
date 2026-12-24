@@ -15,7 +15,7 @@ The topology map describes the optional split-platform deployment; it is an arch
 - **Five specialist roles** — research, coding, writing, planning, and analysis — coordinated directly or through the `@team` DAG orchestrator.
 - **Document RAG** — owner-scoped retrieval, vector/BM25 hybrid search, a CPU INT8 ONNX cross-encoder, and a conditional Corrective-RAG support check.
 - **Quota-aware model calls** — context compaction, rate-aware routing, waits, and retries. A shared Redis token window is used when Redis is configured, with a local fallback; provider limits vary by model and account.
-- **MCP integration** — an MCP server can expose agent tools over SSE. Its access boundary differs between the authenticated API route and the raw server endpoint; see the deployment and security notes.
+- **MCP integration** — an MCP server exposes agent tools over SSE. Its public HTTP transport requires a shared Bearer token, and the API's `/mcp/tools` route also requires a signed-in user; see the deployment and security notes.
 - **LLMOps** — OpenTelemetry traces in Phoenix and Prometheus/Grafana metrics for chat, agents, token use, guard actions, retrieval, and spend.
 
 ## Architecture and execution flows
@@ -30,7 +30,7 @@ The split-platform recipe places the Next.js frontend on Vercel; FastAPI, the MC
 
 ### 2. `/chat/stream` and the guardrail path
 
-The Next.js chat uses `/chat/stream`. The API resolves an optional signed-in or guest identity, applies configured token-budget and rate-limit controls, selects the general, specialist, or `@team` path, runs tools as needed, and streams the answer with output-side PII redaction. The separate `POST /mcp/tools` path requires a signed-in caller before connecting to the MCP server over SSE. In the optional PaaS recipe, the raw MCP SSE endpoint itself is public and unauthenticated; do not treat that endpoint as protected by the UI login.
+The Next.js chat uses `/chat/stream`. The API resolves an optional signed-in or guest identity, applies configured token-budget and rate-limit controls, selects the general, specialist, or `@team` path, runs tools as needed, and streams the answer with output-side PII redaction. The separate `POST /mcp/tools` path requires a signed-in caller before connecting to the MCP server over SSE. The MCP SSE service may have a public URL in the optional PaaS recipe, but both `/sse` and `/messages/` require the shared `MCP_AUTH_TOKEN` Bearer credential and are rate limited; UI login is a separate API-side check, not a substitute for protecting that server-to-server secret.
 
 Structural prompt-injection containment is present on both chat paths. The streaming path still lacks the non-blocking detector's audit entry, which is an observability gap rather than the absence of containment. The distinction is documented in [`docs/SECURITY_FINDINGS.md`](docs/SECURITY_FINDINGS.md).
 
@@ -144,6 +144,7 @@ cd llama-agent
 mkdir -p secrets
 printf '%s' 'gsk_YOUR_GROQ_KEY' > secrets/groq_api_key.txt
 python -c "import secrets; print(secrets.token_hex(32))" > secrets/jwt_secret_key.txt
+python -c "import secrets; print(secrets.token_hex(32))" > secrets/mcp_auth_token.txt
 python -c "import secrets; print(secrets.token_hex(16))" > secrets/postgres_password.txt
 python -c "import secrets; print(secrets.token_hex(16))" > secrets/grafana_admin_password.txt
 docker compose up -d --build
@@ -154,7 +155,7 @@ Open **http://localhost:3001**, register, upload a document, and ask a question.
 ## Deployment modes and repository map
 
 - **Docker Compose:** the complete local stack, including the API, frontend, MCP server, ChromaDB, PostgreSQL, Redis, Prometheus, Grafana, Loki/Promtail, and Phoenix.
-- **Optional PaaS:** the split-platform guide has free-tier cold starts, ephemeral original uploads on Render, possible Railway storage charges, and a public unauthenticated raw MCP SSE endpoint. Treat it as a constrained demo recipe, not a production-readiness guarantee.
+- **Optional PaaS:** the split-platform guide has free-tier cold starts, ephemeral original uploads on Render, possible Railway storage charges, and a publicly reachable MCP SSE service protected by a shared Bearer token and request limits. Treat it as a constrained demo recipe, not a production-readiness guarantee; protect and rotate the MCP token on both services.
 - **Kubernetes:** manifests remain in the repo; CI deployment jobs are opt-in behind `ENABLE_DEPLOY` and do not run on an ordinary green PR. The PaaS setup uses managed Grafana Cloud/log shipping rather than the Compose Loki/Promtail services.
 
 | Path | Role |

@@ -33,7 +33,7 @@ Ten hosted, three not deployed. Nothing is deleted; the three still run in Compo
 | # | Service | Platform | Free tier | Reached by |
 |---|---|---|---|---|
 | 1 | **api** | Render (Docker Web Service) | yes, sleeps 15 min | public HTTPS URL |
-| 2 | **mcp-server** | Render **Web Service** (public) | yes | `MCP_SERVER_URL` |
+| 2 | **mcp-server** | Render **Web Service** (public URL, Bearer-authenticated) | yes | `MCP_SERVER_URL` + `MCP_AUTH_TOKEN` |
 | 3 | **frontend** | Vercel | yes, generous | `NEXT_PUBLIC_API_URL` |
 | 4 | **postgres** | Neon | 0.5 GB | `DATABASE_URL` |
 | 5 | **redis** | Upstash | 10k commands/day | `REDIS_URL` (`rediss://`, TLS) |
@@ -67,7 +67,7 @@ caused it.
 | **2** | Upstash -> Redis | you have a `rediss://` URL |
 | **3** | Render -> API | `https://<your-api>/health` returns OK |
 | **4** | Railway Chroma + token gateway -> vector store | unauthenticated `/api/v2/auth/identity` gets 401; Render RAG request succeeds |
-| **5** | Render -> MCP server | its public URL responds, and the API's `/mcp/status` lists its tools |
+| **5** | Render -> MCP server | missing/invalid Bearer token gets `401`, and the API's `/mcp/status` lists tools using the shared secret |
 | **6** | Vercel -> frontend | the UI loads and can log in |
 | **7** | Grafana Cloud -> Prometheus + Grafana | a dashboard shows `llama_agent_*` metrics |
 | **8** | Phoenix (self-hosted) -> traces | a span appears for one chat request |
@@ -93,13 +93,16 @@ nothing, and `modules/memory` silently falls back to a per-process JSON file - s
 appear to work in a demo and are lost on the next request. The fallback is intentional;
 the silence is the trap.
 
-**4. The MCP server is public and has no auth of its own.** It was a Render *private*
-service in the first draft; Render stopped offering those free, and a blueprint is
-all-or-nothing, so one line failed the entire deploy. It now runs as a free **web**
-service. `mcp_agents_server.py` has no authentication: anyone who finds the URL can
-open `/sse` and spend the Groq quota. The API's `POST /mcp/tools` does require a
-logged-in user, so the supported path is authenticated - the raw endpoint is not.
-Acceptable for a public demo; not for production.
+**4. The MCP service has a public URL, so keep its Bearer secret private.** It was
+a Render *private* service in the first draft; Render stopped offering those free,
+and a blueprint is all-or-nothing, so one line failed the entire deploy. It now runs
+as a free **web** service, but both `/sse` and `/messages/` require `MCP_AUTH_TOKEN`.
+Set the same random token (at least 32 characters) on the Render API and MCP services;
+the MCP process refuses production startup if it is missing, a placeholder, or too
+short. Requests are rate limited per client address observed by the MCP app (defaults: 60/minute and
+1,000/hour; shared through Redis when configured). The API's `POST /mcp/tools` also requires a logged-in user,
+while direct MCP clients must present the Bearer token. Protect and rotate that shared
+secret on both services together; it is not a per-user credential.
 
 **5. The API warms the ONNX reranker on boot, and free tiers sleep.** First request
 after 15 idle minutes takes roughly 50 s of wake-up plus the warm-up. A visitor clicking

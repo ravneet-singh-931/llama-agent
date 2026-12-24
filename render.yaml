@@ -69,9 +69,13 @@ services:
       # --- step 5: the MCP server above, by its public URL ---------------
       # Render does not let one service reference another's URL until both
       # exist, so this is a sync:false you paste in after the first deploy.
-      # The API boots fine without it: the value is read only when /mcp/* is
-      # called, never at startup.
+      # The API boots fine without the URL: it is read only when /mcp/* is
+      # called. Set this to the MCP service's public /sse URL after deploy.
       - key: MCP_SERVER_URL
+        sync: false
+      # Must match the MCP service's secret. Generate once and set the same
+      # random value in both Render services; never commit or log it.
+      - key: MCP_AUTH_TOKEN
         sync: false
 
   # ------------------------------------------------------ Phoenix (traces) ----
@@ -95,7 +99,8 @@ services:
   # Phoenix would create its own tables beside the app's.
   #
   # Exposure: no authentication. Anyone with the URL can read every trace, which
-  # includes prompts and completions. Same trade-off as the MCP service.
+  # includes prompts and completions. Unlike the Bearer-authenticated MCP service,
+  # this Phoenix URL remains unauthenticated.
   - type: web
     name: llama-agent-phoenix
     runtime: image
@@ -130,11 +135,11 @@ services:
   #   "service type is not available for this plan"
   # - including the API, which has no such restriction. type: web can be free.
   #
-  # WHAT THIS EXPOSES: the MCP server has no authentication of its own
-  # (mcp_agents_server.py). Anyone who finds this URL can open /sse and run the
-  # agents, spending the Groq quota. The API's POST /mcp/tools does require a
-  # logged-in user, so the supported path is authenticated - but the raw endpoint
-  # is reachable. Acceptable for a public demo, not for production.
+  # The web service has a public URL, but mcp_agents_server.py requires a
+  # Bearer token on both /sse and /messages/. Production startup fails if the
+  # shared MCP_AUTH_TOKEN is missing, a placeholder, or shorter than 32 characters.
+  # Configure the same random secret on this service and the API service; the server also
+  # applies per-client request limits (Redis-backed when REDIS_URL is available).
   - type: web
     name: llama-agent-mcp
     runtime: docker
@@ -158,6 +163,8 @@ services:
     envVars:
       - key: ENVIRONMENT
         value: production
+      - key: MCP_AUTH_TOKEN
+        sync: false
       - key: GROQ_API_KEY
         sync: false
       - key: DATABASE_URL

@@ -1,7 +1,8 @@
 # Environment variables
 
 **Moved out of the README, 2026-12-13.** This is the full list; the README keeps
-only the four you must set to start.
+the four core app values. The separate MCP SSE process also requires its shared
+Bearer token before it starts.
 
 **Secrets come in as files, not env values, in Docker Compose and Kubernetes.**
 Each `*_FILE` variable names a path under `/run/secrets/`, and `modules/secrets.py`
@@ -16,6 +17,7 @@ then the default — so setting either form works.
 | `JWT_SECRET_KEY_FILE` | Path to JWT secret (Docker secret). **Required when `ENVIRONMENT=production`** — the app refuses to start without it | `/run/secrets/jwt_secret_key` |
 | `DATABASE_URL` | PostgreSQL async connection — **without** a password; it is injected from `POSTGRES_PASSWORD(_FILE)` | `postgresql+asyncpg://postgres@postgres:5432/llama_agent` |
 | `POSTGRES_PASSWORD_FILE` / `POSTGRES_PASSWORD` | Postgres password (Docker secret / k8s Secret) | `/run/secrets/postgres_password` |
+| `MCP_AUTH_TOKEN_FILE` / `MCP_AUTH_TOKEN` | Shared API-to-MCP Bearer secret. Required for `--transport sse`; in production it must be at least 32 characters. Configure the same random secret on both services | `/run/secrets/mcp_auth_token` in Compose; `app-secrets/mcp-auth-token` in Kubernetes; Render env var |
 
 ## Storage and cache
 
@@ -66,10 +68,11 @@ then the default — so setting either form works.
 | `AGENT_CRITIQUE` | Run the critic on answers | — |
 | `MCP_ALLOWED_HOSTS` | Extra `Host` headers the MCP server accepts, comma-separated. Its DNS-rebinding check returns 421 for any host not listed, before routing, so a missing entry looks like a failed handshake and logs nothing. No subdomain wildcards - list exact hostnames | unset |
 | `MCP_SERVER_URL` | MCP agent server base URL (SSE) | `http://mcp-server:8001/sse` (k8s: `http://llama-agent-mcp-server-service:8001/sse`) |
+| `MCP_RATE_LIMIT_PER_MINUTE` / `MCP_RATE_LIMIT_PER_HOUR` | Per-client HTTP request ceilings on `/sse` and `/messages/`; Redis-backed when `REDIS_URL` is available, otherwise per-process fallback | `60` / `1000` |
 
 The full agent list — token budgets per specialist, handoff sizes, cache TTLs — is
-in [`.env.example`](../.env.example), which documents 133 variables with the file
-that reads each one.
+in [`.env.example`](../.env.example), which annotates variables with the file that
+reads each one.
 
 ## Observability
 
