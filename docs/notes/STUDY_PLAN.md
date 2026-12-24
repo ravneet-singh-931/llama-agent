@@ -5,13 +5,17 @@ Written as a senior architect would mentor an engineer taking over a system:
 able to answer afterwards.** If you cannot answer the question, you read it, you
 did not learn it.
 
-This replaces the shorter plan from the previous commit. That one covered the
-spine in 18 sessions and skipped roughly half the repository. This one accounts
-for **every file** — 39 modules, 4 top-level Python files, 7 eval modules, 69
-test files, 23 docs — and says where each one fits.
+This replaces the shorter plan from the source revision in which it was written.
+The counts and line ranges in the original session plan are historical, not a
+current repository inventory. Run results and `verified` labels below are source-
+recorded snapshots; they were not rerun as part of this documentation pass. The
+2026-11-10 filesystem scan found **40**
+top-level `modules/*.py` files, **4** top-level Python files, **6** `evals/*.py`
+files, **80** `tests/test_*.py` files (81 Python files total in `tests/`), and
+**34** Markdown files under `docs/`.
 
-Line counts and anchors were measured on this commit. If a line number drifts,
-search the function name; it is stable and the number is not.
+Line numbers and anchors in the session plan refer to its source snapshot. If a
+line has drifted, search for the function or symbol name instead.
 
 ---
 
@@ -26,7 +30,7 @@ There are two different things both called "Docker" here:
 
 | | What it is | When to learn it |
 |---|---|---|
-| **Docker/K8s as deployment** | k8s manifests, 30 YAML files / 87 objects, how pods scale | **Last.** You are right. `docs/KUBERNETES_CHECKS.md` covers what was verified. Skip `k8s/` entirely until the end |
+| **Docker/K8s as deployment** | k8s manifests, 30 YAML files / 87 top-level `kind:` declarations, how pods scale | **Last.** You are right. `docs/KUBERNETES_CHECKS.md` covers historical cluster checks and the current static inventory. |
 | **`Dockerfile` as a correctness artefact** | non-root user (`USER 1000:1000`), model caches warmed *as the app user* so they land in `/home/app/.cache`, pip upgraded to ship no advisories, layer ordering | **Week 2.** This is 10 minutes of reading and it contains two things interviewers actually ask about |
 
 The `Dockerfile` line that matters most:
@@ -243,7 +247,7 @@ route to admin"*?
 | `modules/agent_tools.py` | 652 | the tool loop and its **bound** |
 | `modules/web_tools.py` | 337 | web search as a tool |
 | `modules/mcp_client.py` | 108 | MCP client (SSE) |
-| `mcp_agents_server.py` | 342 | the MCP **server** — agents exposed as tools |
+| `mcp_agents_server.py` | 532 | the MCP **server** — agents exposed as tools |
 | `api.py` `/mcp/status` 2839, `/mcp/tools` 2856 | — | the HTTP surface |
 
 **Run** (verified — 51 passed, 1.7s):
@@ -476,8 +480,9 @@ The subtle thing, which happened to you:
 
 ### Session 27 (2h) — The file that is not code
 
-`CHANGELOG.md`, `docs/ROADMAP.md` → *"Where this stands"*, `docs/AUDIT_OVERVIEW.md`,
-`docs/CASE_STUDIES.md`, `docs/GLOSSARY.md`.
+`CHANGELOG.md`, [`docs/ROADMAP.md`](../ROADMAP.md) (scope, evidence limits, and open work),
+`docs/AUDIT_OVERVIEW.md`, `docs/CASE_STUDIES.md`, and `docs/GLOSSARY.md`. Read the
+roadmap as a current evidence map, not a fresh test or deployment report.
 
 This is the project's memory. Read it as a model for how to leave a codebase —
 not as housekeeping.
@@ -493,9 +498,10 @@ No reading. Talk.
    - *"Tell me about a bug that surprised you."* → the middleware bypass, **with
      what you got wrong first.**
 3. **The boundary, before you are asked:** deploy jobs green and deploy nothing;
-   logout does not revoke; frontend has 0 tests across 34 `.tsx` files by
-   decision; `code-intervals` scored 1.25 on a broken instrument and has **not**
-   been re-measured.
+   logout does not revoke; the current frontend inventory finds no
+   `*.test.*`/`*.spec.*` filenames across 34 `.tsx` files, while UI behavior tests
+   remain out of scope by decision; `code-intervals` scored 1.25 on a broken
+   instrument and has **not** been re-measured.
 
 Saying these before anyone asks is what separates an engineer from a salesperson.
 
@@ -503,11 +509,12 @@ Saying these before anyone asks is what separates an engineer from a salesperson
 
 ## Which file to read in which session
 
-**The canonical file map is [`FILE_MAP.md`](../FILE_MAP.md)** - all 39 modules, the
-frontend routes, the tests, `config/`. It used to be duplicated here with a
-session column, and the copy had drifted: it said 69 test files when there were
-70 and 23 docs when there were 27. Two maps of the same tree is how a reader
-ends up trusting the stale one.
+**The canonical file map is [`FILE_MAP.md`](../FILE_MAP.md)** - the 40 Python
+files in `modules/`, frontend routes, tests, and `config/`. It used to be
+duplicated here with a session column, and that historical copy had drifted
+(69 test files vs 70 and 23 docs vs 27 at the time). Those old counts are not a
+current inventory. Two maps of the same tree is how a reader ends up trusting
+the stale one.
 
 This table keeps only what `FILE_MAP.md` does not have: which session reads the
 file, and why.
@@ -529,8 +536,10 @@ file, and why.
 | `alembic.ini`, `migrations/` | 22 sidebar | DB migrations, SQLite-verified only |
 
 **Deliberately out of scope:** `k8s/` (parked by decision, see
-[`KUBERNETES_CHECKS.md`](../KUBERNETES_CHECKS.md)), `frontend/` (0 tests, out of
-scope by the owner's decision), `docs/posts/` (removed - it was LinkedIn output).
+[`KUBERNETES_CHECKS.md`](../KUBERNETES_CHECKS.md)), `frontend/` (no
+`*.test.*`/`*.spec.*` filename matches in the current inventory; UI behavior tests
+are out of scope by the owner's decision), `docs/posts/` (removed - it was
+LinkedIn output).
 
 ## Traps, each one measured
 

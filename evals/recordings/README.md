@@ -1,30 +1,41 @@
 # Eval recordings
 
-A full 60-case run needs **~314,330 input tokens**. The Groq free tier allows
-**200,000 a day**. A full run therefore cannot finish in one day, which means
-nobody who clones this repo can reproduce the numbers in the README by running
-the suite themselves — they exist in CI logs and nowhere else.
+The eval findings record an unbudgeted 60-case estimate of about **314,330 input
+tokens** and a provider error quoting a **200,000-token daily limit** for the fast
+model. The separate arithmetic estimate `5,239 × 60` is 314,340; these are not one
+exact measurement. Current runs are quota- and account-dependent, and the runner
+preflights selected work and applies a per-case budget.
 
-A **recording** fixes that. Every model reply and every tool result is saved to
-disk once, and replay serves them for zero tokens in a few seconds.
+The recording mode saves model replies and tool results to a local directory.
+Replay reads that directory without provider calls, but **this repository does not
+contain a sample recording bundle**—`evals/recordings/` has this README only. The
+nightly workflow uploads recordings as GitHub Actions artifacts with **90-day
+retention**. A fresh clone can replay a past CI run only if a user with repository
+access downloads an artifact while it remains available. Otherwise, recording a
+new run spends provider quota once.
 
 ```bash
-# Once, spending quota. Writes the recording.
-python evals/run.py --record evals/recordings/2026-11-12-full
+# Record a deliberately selected run locally (provider usage applies).
+python evals/run.py --record evals/recordings/my-run
 
-# Forever after, free. No provider calls at all.
-python evals/run.py --replay evals/recordings/2026-11-12-full
+# Replay that local bundle later (no provider calls or quota).
+python evals/run.py --replay evals/recordings/my-run
 ```
 
 ## What it is, and what it is not
 
-**It is** proof that the grading pipeline is deterministic: the same answers in
-produce the same report out. It runs in seconds, so it belongs in CI on every
-pull request, and it fails loudly when a change to the grader moves a number.
+**It is** a way to exercise the grader against a previously saved set of model
+replies and tool results without provider calls. The repository has no committed
+recording bundle, so a clean clone cannot run a full replay unless a user downloads
+a retained nightly artifact or creates a local recording. The current workflow's
+unit tests cover recording mechanics; the scheduled eval records provider-backed
+runs rather than replaying a committed fixture.
 
 **It is not** a test that the agent answers well today. The answers are frozen.
-That is what the nightly is for, and it still costs quota. Replay checks the
-*measuring stick*; the nightly checks the *thing being measured*.
+That is what a live nightly run is intended to assess, and it still depends on
+provider quota and availability. Replay checks the *measuring stick* against
+saved responses; a live eval checks the *thing being measured* under that run's
+conditions.
 
 ## What gets recorded
 
@@ -42,16 +53,16 @@ That is what the nightly is for, and it still costs quota. Replay checks the
   spends quota and returns a different answer under the same name.
 - **A replay never runs a real tool.** Same reason.
 - **First write wins.** Re-recording the same request does not overwrite what
-  is already saved, so a committed recording cannot change meaning silently.
+  is already saved, so a saved recording cannot change meaning silently.
 - **`off` is a pure no-op.** The nightly's behaviour is unchanged.
 
 ## Layout
 
 ```
-evals/recordings/2026-11-12-full/
-  manifest.json     run date, call counts
-  llm.jsonl         one line per model call
-  tool.jsonl        one line per tool call
+evals/recordings/my-run/  # illustrative local directory; not committed
+  manifest.json            # run date, call counts
+  llm.jsonl                 # one line per model call
+  tool.jsonl                # one line per tool call
 ```
 
 Each line is `{"key": "<16 hex>", "value": ...}`. Plain JSONL so a recording is

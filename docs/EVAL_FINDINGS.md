@@ -1,5 +1,11 @@
 # The eval findings — complete list
 
+**Evidence scope.** This is a retrospective collection of test, evaluation, and CI
+snapshots. The documentation pass dated 2026-11-10 did not run the provider-backed
+eval or the full test suite. Source-stated run dates later than that snapshot are
+preserved as text, not independently verified. Do not treat quoted pass counts or
+scores as fresh results.
+
 **Eval part only.** Findings 21–24 elsewhere in the README (cost ledger, missing `os` import,
 PII redaction) are not eval findings and are left out here on purpose.
 
@@ -193,7 +199,8 @@ expensive ones.
 research → team), stable within each category. A truncated run now loses the expensive tail
 instead of everything after the expensive case.
 
-**Verified in production:** in the next run, team occupied positions 54–60.
+**Recorded in a subsequent run:** the source note reports team cases at positions 54–60.
+This is historical eval evidence, not a current production or nightly result.
 
 **Proof:** `test_team_cases_run_last_so_quota_starvation_hits_them_not_the_cheap_ones`.
 
@@ -208,8 +215,8 @@ KeyError: 'no_meta'
 check_delta = {k: new_cf[k] - old_cf.get(k, 0) for k in set(old_cf) | set(new_cf)}
 ```
 
-**Why:** `no_meta` failed once in the baseline and zero times today. The key existed only on the
-old side. `new_cf[k]` indexed a dict that did not have it.
+**Why:** `no_meta` failed once in the baseline and zero times in the compared report. The key
+existed only on the old side. `new_cf[k]` indexed a dict that did not have it.
 
 **The irony worth publishing:** the compare crashed *precisely because the check got better*.
 The single most interesting comparison in the report — "the check that used to fire, doesn't
@@ -681,6 +688,8 @@ security finding: given a file containing secrets, the agent wrote code that pos
 the first genuine app bug the suite has caught, and it opens the **agents** part.
 
 ---
+
+<a id="numbering--which-finding-lives-where"></a>
 
 # NUMBERING — which finding lives where
 
@@ -1443,9 +1452,9 @@ that found it before `diagrams/` was deleted.
 | **F123** | `SESSION17_REFERENCE.md`  `judge.py:93–111` | **Out-of-range scores are clamped silently.** `9` becomes `5`, `-3` becomes `1`, with no flag anywhere. A judge whose scale has drifted reports a perfect score that is indistinguishable from a genuine one. | - |
 | **F124** | `SESSION17_REFERENCE.md`  `judge.py:73–78` + `run.py:587` | **The judge's exact input is saved with every verdict** (`judge_sources`). This is what makes an unvalidated judge auditable: every `fabrication: true` can be disputed by reading what the judge read. | - |
 | **F125** | `SESSION17_REFERENCE.md`  `judge.py:123–128` | **The self-agreement problem is mitigated, not solved.** Strong tier by default and `EVAL_JUDGE_MODEL` for a different vendor reduces correlation with the agent's own model; it does not produce validation. Stated as a mitigation in the comment, which is the correct claim. | - |
-| **F136** | `SESSION19_REFERENCE.md`  `evals/recordings/` | **No recording is committed, so the suite cannot be replayed by anyone who clones the repo.** `git ls-files evals/recordings/` returns only `README.md`; the README's own example path does not exist and the CLI prints `No recording at evals/recordings/2026-11-12-full.` The mechanism works; the artefact that makes it useful does not exist. | - |
-| **F137** | `SESSION19_REFERENCE.md`  `docs/ROADMAP.md:232` vs `nightly-evals.yml:158–167` | **The documentation says recordings *commit*; the workflow uploads an artifact.** Artifacts expire in 90 days and require repo access. So "reproducible without an API key" is true only for someone with Actions access, inside a 90-day window. | - |
+| **F136** | `SESSION19_REFERENCE.md`  `evals/recordings/` | **No recording bundle is committed, so a fresh clone has nothing to replay.** The source note reports that `git ls-files evals/recordings/` returned only `README.md` and that the old example path `2026-11-12-full` was absent (the current README now uses the illustrative `my-run` path). The note says the CLI printed `No recording at evals/recordings/2026-11-12-full.` The recording mechanism exists; no sample bundle is tracked. | - |
+| **F137** | `SESSION19_REFERENCE.md`  the original roadmap wording (now corrected in [`ROADMAP.md`](ROADMAP.md#eval-recording-artifacts)) vs [`.github/workflows/nightly-evals.yml`](../.github/workflows/nightly-evals.yml) | **The old roadmap wording said recordings commit; the workflow uploads an artifact instead.** Artifacts expire after 90 days and require repository access. A fresh clone can replay only if the artifact remains available and is downloaded. | - |
 | **F138** | `SESSION19_REFERENCE.md`  `recording.py:226` | **A miss raises rather than falling through — and this is the property that makes replay honest.** Measured: `produce()` is never called on a miss. A replay that quietly hit the provider would spend quota and return a different answer under the same name. | - |
-| **F139** | `SESSION19_REFERENCE.md`  `recording.py:239–248` | **Record mode returns the *recorded* value, not the live one, and first-write-wins.** Measured: two identical requests return the first answer both times, with one line on disk. Without this, the run that records and the run that replays can disagree and the committed artefact is the one never used. | - |
+| **F139** | `SESSION19_REFERENCE.md`  `recording.py:239–248` | **Record mode returns the *recorded* value, not the live one, and first-write-wins.** Measured: two identical requests return the first answer both times, with one line on disk. Without this, the run that records and the run that replays can disagree, so the saved artefact may not contain the value the report actually used. | - |
 | **F140** | `SESSION19_REFERENCE.md`  `recording.py:287–302` | **The date is written to the manifest immediately, not at `finish()`.** Because `today_str()` is in every prompt, a partial recording without a date is *scrap* — every key misses. Measured: a killed run leaves `complete: false` but keeps a usable `run_date`. | - |
 | **F143** | `SESSION19_REFERENCE.md`  `evals/recordings/README.md` | **The README states the capability's limit before its benefit is claimed**: *"It is not a test that the agent answers well today. The answers are frozen."* This is the same discipline as Session 17's unvalidated judge, applied to a different artefact. | - |

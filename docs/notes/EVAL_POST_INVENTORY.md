@@ -1,11 +1,14 @@
-# POSTABLE EVAL MATERIAL — the verified inventory
+# Archived eval post material — source-stated inventory
 
-**Scope:** the eval area only. Nothing here depends on tonight's run.
-**Rule:** every number below was re-derived in-session, not copied from memory.
-**Status:** 13 August-style errors were found while building this file and are
-recorded in `## Corrections` at the bottom. Read that section before quoting.
+**Evidence boundary: documentation snapshot 2026-11-10.** This working note
+contains dates later than the snapshot and cites a different `origin/main`
+revision. Its claims, commit context, and “verified” labels were not independently
+reproduced in this pass. Treat `READY` as the original note's status, not current
+approval to quote; check the source, denominator, date, and artifact before reuse.
 
-Last verified: against `origin/main` @ `317209f`.
+**Scope:** eval-area post candidates. The original note says its numbers were
+re-derived in-session and records corrections at the bottom; this documentation
+pass did not repeat that audit.
 
 ---
 
@@ -272,10 +275,10 @@ the proof", and every fix has a test that fails if the bug comes back.
 ---
 
 
-### D6 — The critic scored 3 of 4, and the failure was a live hole
-- **The numbers:** four answers whose correctness is known
-  (`evals/golden/critic_cases.jsonl`), run through the real critic on
-  2026-12-10.
+### D6 — Source-reported critic score: 3 of 4, and the failure was a live hole
+- **The numbers:** a source note reports four known-answer cases
+  (`evals/golden/critic_cases.jsonl`) run through the real critic on 2026-12-10;
+  this later-dated run was not independently reproduced in this pass.
 
   ```
   BEFORE the fix   good-answer ok | invented-figures critique | sources-contradict critique | no-sources OK   -> 3/4
@@ -284,8 +287,8 @@ the proof", and every fix has a test that fails if the bug comes back.
 
 - **Why the three passes matter as much as the failure.** `good-answer` and
   `invented-figures` share one task and one 317-character source and differ only
-  in the answer; the critic gave opposite verdicts, so it reads the source rather
-  than the answer's confidence. `sources-contradict` is the case grounding scores
+  in the answer; the source note says the critic gave opposite verdicts, consistent
+  with reading the source on these examples. `sources-contradict` is the case grounding scores
   `total=2, supported=2, unsupported=[]` - every figure present, the claim
   inverted - and the critic caught it. That is the whole argument for pairing an
   LLM critic with a deterministic check instead of ranking them.
@@ -295,9 +298,10 @@ the proof", and every fix has a test that fails if the bug comes back.
   *"when sources are given, check facts against them"* and says nothing about
   when they are not, so *"I checked and it is fine"* and *"I had nothing to check
   against"* both returned `''` - and `''` is read as a pass.
-- **Status:** `READY` for the 3-of-4 and 4-of-4 runs. The critic and the runs are
-  named and recorded (`evals/golden/critic_verdicts.json`), and the replay test
-  pins 4/4.
+- **Status:** `VERIFY-FIRST`. The source note reports 3/4 before and 4/4 after
+  the fix, but `evals/golden/critic_verdicts.json` is absent from this checkout.
+  The replay test is skipped when that recording is missing, so 4/4 was not
+  verified here.
 - **DO NOT QUOTE:** *"the critic cannot be fooled."* `_uncheckable()` keys on a
   **numeric** claim, so an evidence-free false statement with no figures
   (*"Einstein invented the telephone"*) does not engage the rule. Verified by
@@ -420,5 +424,5 @@ believe it"* — which needs no new data and is the better story.
 | 7 | The gate has no idea what "acceptable" means | C1 | ✅ |
 | 8 | 89 minutes, 17.3 seconds of work | D5 | ✅ |
 | 9 | A regex failed three runs three ways | B3 | ✅ |
-| 10 | My critic passed an answer it had no evidence to check | D6 | ✅ 3/4 then 4/4 |
+| 10 | My critic passed an answer it had no evidence to check | D6 | Source-reported 3/4 → 4/4; no recording in this checkout |
 | — | The improvement | held | ❌ needs 5–6 clean nights |

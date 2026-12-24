@@ -1,11 +1,14 @@
 # The Defence Sheet
 
-Everything in this repo that a senior LLMOps / AI engineer will ask about, what the
-honest answer is, and whether it is post-worthy.
+Interview prompts and candidate answers for discussing the repository.
 
-**Rule for this document:** every number was measured in the repo, not quoted from
-another doc. Where a document and the code disagree, the code wins and the
-disagreement is listed at the end.
+**Evidence boundary: documentation snapshot 2026-11-10.** The numbers and
+“verified” labels in this working note are source-recorded audit snapshots; this
+pass did not rederive them all. Dates later than the snapshot are not independently
+validated. Before quoting a metric, count, or disposition, check its cited source,
+run, denominator, and current code. The note's original rule was to measure
+numbers in the repository rather than copy them; that is not a claim that this
+pass repeated each measurement.
 
 ---
 
@@ -21,7 +24,7 @@ evidence for each clause.
 
 ---
 
-## Part 1 — Measured scale (all verified)
+## Part 1 — Measured scale (source-recorded snapshots)
 
 | Thing | Number |
 |---|---|
@@ -333,12 +336,14 @@ optimisation, and it is the best-argued decision in the codebase.
 Coverage **87%** against a **74%** gate. `python -m evals.run --replay <dir>` for
 deterministic replay.
 
-### 3.9 Kubernetes — 30 manifests, 87 objects
+### 3.9 Kubernetes — checked-in manifest inventory
 
-12 Deployments, 16 Services, 8 Ingresses, 6 NetworkPolicies, 7 PVCs, 5 PDBs,
-2 HPAs, 3 ExternalSecrets, 1 CronJob (Postgres backup), 2 DaemonSets (node-exporter,
-promtail), TLS via cert-manager (2 ClusterIssuers), SSO via oauth2-proxy, rate
-limiting + ModSecurity/OWASP CRS on every ingress.
+The 2026-11-10 documentation inventory found 30 tracked `k8s/*.yaml` files,
+12 top-level `Deployment` declarations, and 15 image references (2 digest-pinned,
+13 tag-based). A raw scan found 87 top-level `kind:` declarations; counting nested
+`kind:` references too yields 96 text matches. Neither count is schema validation
+or a live-cluster object count. These are source-text inventories only. TLS,
+OIDC, NetworkPolicy, and other operators remain configuration-dependent.
 
 ### 3.10 CI — 13 jobs, 964 lines
 

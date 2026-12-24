@@ -1,28 +1,34 @@
-# Cloud hardening — the nine points, and what is actually active
+# Cloud hardening — ten repository-level controls and their limits
 
-**Moved out of the README, 2026-12-13.**
+This is an inventory of checked-in manifests, application code, Dockerfiles, and
+workflow configuration—not a claim that a cloud account or Kubernetes cluster is
+currently hardened. The ten points span `k8s/`, `.github/workflows/`, the app, and
+container builds; they are **not all Kubernetes manifests**. No live Render,
+cloud-account, or Kubernetes state was inspected during this documentation pass.
 
-All nine points are written as committed Kubernetes manifests in `k8s/`. **"Scaffold"
-means the manifest and config are present and correct, but it activates only once
-*you* supply the corresponding cloud account or credential.** Nothing is provisioned
-for you, and no real certificates or keys are issued by this repository.
+**"Scaffold"** means the repository contains a conditional integration that still
+needs an operator, credentials, or an external service. Nothing is provisioned
+for you, and no real certificates or keys are issued by this repository. The
+status column describes repository artifacts or a dated check only; it does not
+mean the feature is active in a deployment.
 
-**Only some are active in the local lab** — no cert-manager, ESO or SSO is installed
-there. And **CI does not schema-validate the manifests**, so a manifest that is valid
-today could be invalidated by a Kubernetes upgrade without anything failing.
+Only some options are enabled by default in the local lab—cert-manager, ESO,
+OIDC, and NetworkPolicy are opt-in. CI does not schema-validate every Kubernetes
+manifest, so a green code workflow would not prove that a future cluster accepts
+them.
 
-| # | Hardening point | What's in the repo | Status | You must provide |
+| # | Hardening point | What's in the repo | Repository evidence / state | External dependency or limit |
 |---|---|---|---|---|
-| 1 | **TLS / HTTPS** | `k8s/cert-manager.yaml` (Let's Encrypt staging/prod + self-signed issuers); every ingress has a `tls:` block + `cert-manager.io/cluster-issuer` | ✅ manifest | A public FQDN (Let's Encrypt can't issue for `.local`); install cert-manager (`CERT_MANAGER=true`) |
-| 2 | **SSO / OIDC** | `k8s/oauth2-proxy.yaml` + `oauth2-proxy-ingress.yaml`; Grafana native OAuth env (optional, disabled by default) | 🔧 scaffold | OIDC client ID/secret/issuer → `oauth2-proxy-secret`; enable `OIDC_ENABLED=true` |
-| 3 | **Rate-limit / WAF** | `limit-rps`/`limit-rpm`/`limit-connections` + ModSecurity/OWASP CRS annotations on all ingresses | ✅ manifest | ingress-nginx controller built with ModSecurity enabled |
-| 4 | **Pin image tags** | CI pushes an immutable `:<git sha>` tag; `k8s/apply-app.sh` renders it into the app Deployments, so each deploy runs exactly that commit's image | ✅ manifest | Nothing (optionally pin to a digest) |
-| 5 | **Managed/HA datastores + backups** | `k8s/postgres-backup-cronjob.yaml` (daily `pg_dump` → PVC); PDBs for api/postgres/redis/chromadb/mcp | ✅ manifest | For true HA, use managed Postgres/Redis (see below); backups run as-is |
-| 6 | **Secret manager** | `k8s/external-secrets.yaml` (ESO `ClusterSecretStore` + `ExternalSecret`s for AWS SM, GCP alt commented) | 🔧 scaffold | Cloud secret-manager backend + creds; enable `ESO_ENABLED=true` |
-| 7 | **HPA / PDB / quotas / NetworkPolicies** | `k8s/api-hpa.yaml`, `k8s/poddisruptionbudgets.yaml`, `k8s/resourcequota.yaml`, `k8s/networkpolicy.yaml` | ✅ manifest | metrics-server (for HPA); enable `NETWORK_POLICY=true` to enforce |
-| 8 | **CI → cloud deploy** | `.github/workflows/main.yml` deploy jobs **can** run real `kubectl apply` (guarded by `KUBE_CONFIG`), but are **gated on an `ENABLE_DEPLOY` variable that is not set** — they run and skip every cluster step | ⏸ **parked** | Set `ENABLE_DEPLOY=true`, add a base64 `KUBE_CONFIG` secret and pre-created runtime Secrets, and register a self-hosted runner on the cluster's machine |
-| 9 | **Paid / multi-provider LLM** | `modules/model_tiers.py` provider chain + fallback; `LLMConfig.provider_chain`; offline tests | 🔧 scaffold | Paid provider API keys (OpenAI/Anthropic); set `LLM_PROVIDER_CHAIN` |
-| 10 | Containers don't run as root | Dockerfile `USER 1000:1000` (code stays root-owned, read-only for the app); `securityContext` in the api, mcp-server, web and frontend Deployments: `runAsNonRoot`, no privilege escalation, drop ALL capabilities, `RuntimeDefault` seccomp | ✅ v3.5.5: all 4 app Deployments pass the `restricted` Pod Security level (server dry run); **data and monitoring pods don't yet** | Nothing |
+| 1 | **TLS / HTTPS** | `k8s/cert-manager.yaml` (Let's Encrypt staging/prod + self-signed issuers); ingress `tls:` blocks and issuer annotations | Configuration present; not evidence that certificates were issued or an ingress is live | Public FQDN for Let's Encrypt; install cert-manager (`CERT_MANAGER=true`) |
+| 2 | **SSO / OIDC** | `k8s/oauth2-proxy.yaml` + `oauth2-proxy-ingress.yaml`; optional Grafana native OAuth env | Conditional scaffold; disabled unless configured | OIDC client ID/secret/issuer → `oauth2-proxy-secret`; enable `OIDC_ENABLED=true` |
+| 3 | **Rate-limit / WAF** | `limit-rps`/`limit-rpm`/`limit-connections` + ModSecurity/OWASP CRS annotations on ingresses | Annotations are checked in; enforcement depends on the controller | ingress-nginx controller built with ModSecurity enabled |
+| 4 | **Use commit-labelled app images** | CI defines `:<git sha>` tags; `k8s/apply-app.sh` renders a supplied tag into app Deployments | Build/deploy configuration only. A SHA-shaped tag is not registry-enforced immutable; no image push or pull was verified here. | Run the gated deploy; for stronger identity pin the resulting digest and enforce registry tag protections |
+| 5 | **Datastore resilience + backups** | `k8s/postgres-backup-cronjob.yaml` (daily `pg_dump` → PVC); PDBs for api/postgres/redis/chromadb/mcp | Backup/PDB manifests are present; they do not provide managed database HA or prove a current backup/restore | For HA, use managed Postgres/Redis (see below); validate backup storage and restore in the target environment |
+| 6 | **Secret manager** | `k8s/external-secrets.yaml` (ESO `ClusterSecretStore` + `ExternalSecret`s for AWS SM; GCP alternative commented) | Conditional scaffold | Cloud secret-manager backend + credentials; enable `ESO_ENABLED=true` |
+| 7 | **HPA / PDB / quotas / NetworkPolicies** | `k8s/api-hpa.yaml`, `k8s/poddisruptionbudgets.yaml`, `k8s/resourcequota.yaml`, `k8s/networkpolicy.yaml` | Manifests are present; NetworkPolicy is opt-in and HPA needs metrics-server | Install metrics-server; enable `NETWORK_POLICY=true` to enforce NetworkPolicies |
+| 8 | **CI → cloud deploy** | `.github/workflows/main.yml` deploy jobs require `vars.ENABLE_DEPLOY == 'true'` on `main`; deployment steps also require secrets | Gated in checked-in workflow; GitHub variable/secret settings and live deploy status were not inspected | Configure the repository variable and environment secrets; provide a reachable cluster/runner |
+| 9 | **Paid / multi-provider LLM** | `modules/model_tiers.py` provider-chain resolution; `LLMConfig.provider_chain`; offline tests | Configuration and fallback selection are present; external provider calls were not verified here | Provider credentials; set `LLM_PROVIDER_CHAIN`; test client construction against chosen providers |
+| 10 | **Non-root application containers** | Dockerfile `USER 1000:1000`; `securityContext` in the current API, MCP server, and frontend Deployments | These three current app manifests set non-root, no privilege escalation, dropped capabilities, and `RuntimeDefault` seccomp. An older dry-run note counted a fourth `web` Deployment (the removed Streamlit service); its four-of-four result is historical. Data/monitoring pods do not all use the same profile. | Re-run against the target cluster/admission version; review data and monitoring pods separately |
 
 ## Activating the scaffolded points
 
@@ -65,16 +71,20 @@ CERT_MANAGER=true ESO_ENABLED=true OIDC_ENABLED=true NETWORK_POLICY=true \
 
 ## The legacy monitoring login
 
-In the **local lab** the monitoring UIs are protected by a shared basic-auth login
-(`admin` / the monitoring password), because no cert-manager or SSO is installed
-there. That password exists only in the live Kubernetes secret and in the gitignored
-`secrets/grafana_admin_password.txt` — **it has never been committed.** In cloud
-deployments, TLS and SSO (points 1 and 2) replace it.
+The checked-in Prometheus, Loki, and Phoenix ingress configurations use NGINX
+basic auth backed by `monitoring-auth`; Grafana has its own login. The deploy
+script creates the basic-auth Secret from the operator-supplied
+`secrets/grafana_admin_password.txt`, and optional OIDC can replace ingress
+basic auth for the monitored UIs. This describes the repository recipe, not a
+currently running cluster or a verified secret value. Use a strong secret and
+configure OIDC/SSO for the intended deployment; TLS alone does not replace
+authentication.
 
 ## Kubernetes deployment
 
-Manifests live in `k8s/` and cover API, web, frontend, MCP server, PostgreSQL, Redis,
-secrets, namespace and ingress.
+Manifests live in `k8s/` and cover the current API, MCP server, and frontend
+Deployments, PostgreSQL, Redis, Chroma, monitoring, secrets, namespace, and ingress.
+The legacy Streamlit `web` Deployment is not in the current manifest inventory.
 
 ```bash
 ./k8s/deploy.sh            # one-command deploy (kubectl + nginx ingress)
@@ -87,14 +97,17 @@ infra → app → ingress → monitoring → backups/HPA/PDB → NetworkPolicies
 > **hosts file:** add `llama-agent.local` → ingress IP. Ingress routes `/` → Next.js,
 > `/api/*` → API (prefix stripped), `/ws/*` → API WebSocket; MCP stays internal.
 
-> **Images** come from Docker Hub (`ravneet231/llama-agent*`). CI pushes `:latest`,
-> `:v7` and an immutable `:<git sha>`; the CD job renders `:<sha>` into the manifests
-> (`k8s/apply-app.sh`) so every deploy is one rollout (and `kubectl rollout undo`
-> works).
+> **Image tags** in the workflow include `:latest`, `:v7`, and `:<git sha>` for the
+> app images. Pushes depend on Docker Hub credentials. The deploy script renders the
+> selected commit tag into the manifests (`k8s/apply-app.sh`), but the repository does
+> not enforce registry immutability for that tag; capture and pin the pushed digest if
+> immutable identity is required. The workflow configuration is not evidence of a
+> successful push or rollout.
 
-> **Upgrading an existing cluster:** uploads moved from a PVC to the shared ChromaDB
-> index, so the old `uploads-pvc` can be removed:
-> `kubectl -n llama-agent delete pvc uploads-pvc`.
+> **Legacy uploads PVC:** `k8s/deploy.sh` reports an existing `uploads-pvc` as
+> unused and prints a delete command. That is a repository-level migration note, not
+> a check of any live volume. Before deleting a PVC, verify its contents, confirm no
+> workload still uses it, and retain any data needed for recovery.
 
 > **Staging vs production:** give the GitHub `staging` and `production` environments
 > their own `KUBE_CONFIG` and app secrets, including a random `MCP_AUTH_TOKEN` of at
@@ -109,17 +122,17 @@ infra → app → ingress → monitoring → backups/HPA/PDB → NetworkPolicies
 
 ## CI/CD status
 
-`.github/workflows/main.yml` runs: tests, lint, security scans, frontend build → RAG
-retrieval gate (`--min-hit6 0.89`, 0 leaks) → build and push 3 images (`:<git sha>`)
-→ deploy to staging → production.
+`.github/workflows/main.yml` defines tests, lint, security scans, a frontend build,
+a RAG retrieval gate, image publishing, and conditional staging/production deploy
+jobs. The checked-in YAML gates deploy jobs on
+`vars.ENABLE_DEPLOY == 'true'` and `refs/heads/main`; later steps also require
+`KUBE_CONFIG`, `DOCKER_USERNAME`, and runtime secrets. This repository inspection
+does not reveal the current GitHub variable/secret settings, whether a self-hosted
+runner exists, or whether any deployment succeeded. A configured workflow is not
+deployment evidence.
 
-**The deploy jobs are parked on purpose.** They run on `ubuntu-latest` — no
-self-hosted runner is registered, and a job whose `runs-on` matches nothing waits in
-the queue forever — with a 15-minute timeout so that can never happen silently again.
-Their `✅ Check deploy is configured` gate reports "cloud deploy skipped" and skips
-every kubectl step unless `ENABLE_DEPLOY` is `true` **and** `KUBE_CONFIG` and
-`DOCKER_USERNAME` are set.
-
-To deploy for real: register a self-hosted runner on the machine with the kind
-cluster, flip `runs-on` back to `self-hosted`, set `ENABLE_DEPLOY=true` and those
-secrets. Details in [`CI_FINDINGS.md`](CI_FINDINGS.md) finding 7.
+To deploy for real, configure the required repository/environment settings and
+credentials, ensure the runner can reach the intended cluster, and verify the
+resulting rollout. The historical decision to park CI deploys is recorded in
+[`CI_FINDINGS.md`](CI_FINDINGS.md) finding 7; check the workflow and GitHub
+settings before reusing these instructions.

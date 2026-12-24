@@ -1,11 +1,13 @@
 # The audit, part by part
 
-This is the one document to read if you want to know **what was done, in what
-order, and whether it is finished**. Every part below is a real work session with
-commits behind it. Nothing here is a plan; if it says fixed, there is a test that
-fails when the fix is reverted.
+This is a **retrospective** of the audit's order and recorded dispositions, not a
+current CI or deployment status page. Its run totals and coverage figures are
+historical snapshots; some source notes carry dates later than the 2026-11-10
+documentation snapshot and were not independently validated here. A named test or
+past sabotage describes recorded evidence, not a fresh run. See
+[`RUNNING_TESTS.md`](RUNNING_TESTS.md) before quoting any suite result.
 
-Read top to bottom for the story, or jump to a part number.
+Read top to bottom for the history, or jump to a part number.
 
 | Part | Area | Verdict | Document |
 |---:|---|---|---|
@@ -59,14 +61,14 @@ repo to 89%), with the floor set 4 points below the measured value as a ratchet.
 **46% → 51% → 55.5% → 58.7% → 61.9% → 64.4% → 67% → 70% → 71% → 73% → 74%** (`api.py`)
 **67% → 88%** (`modules/security_hardening.py`)
 **66% → 92%** (`modules/pg_store.py`)
-**36% → 96%** (`modules/mcp_client.py`)
+**36% → 96%** in the earlier pass; the latest available local report is **100%** (`modules/mcp_client.py`)
 **62% → 96%** (`modules/websocket.py`). The order matters more than the
 number: conversations, `/chat/stream`, WebSocket/startup, then the agent and
 `@team` streaming bodies and the uploads re-index.
 
-**Still open.** `api.py` is 74%; the modules that were the real gap are now **security_hardening 88%**, **pg_store 92%**, **rag 71%**, **mcp_client 96%**, **websocket 96%**. What remains uncovered is measured and named: `advanced_rag.py` 31% (`AdvancedRAG`/`SubQuestionEngine`/`PhoenixTracer`/`RouterQueryEngine` — constructed nowhere), `cicd_improvements.py` 56% (`ABTestManager`/`DeploymentManager` — instantiated nowhere), `mcp_agents_server.py` 52% (a separate container). The remaining gap is measured, not guessed —
-see `COVERAGE_API.md`, including the correction that it is **not** "mostly error
-branches" — measured, 64 of the 328 missing lines (19%) are inside an `except` handler.
+**Still open.** `api.py` is 74%; the modules that were the real gap are now **security_hardening 88%**, **pg_store 92%**, **rag 71%**, **mcp_client 100%**, **websocket 96%**. What remains uncovered is measured and named: `advanced_rag.py` 31% (`AdvancedRAG`/`SubQuestionEngine`/`PhoenixTracer`/`RouterQueryEngine` — constructed nowhere), `cicd_improvements.py` 56% (`ABTestManager`/`DeploymentManager` — instantiated nowhere), and `mcp_agents_server.py` 65% in the latest available local coverage report (using existing coverage data; 181 statements, 64 missed). The server's original zero-test coverage gap is closed: all 26 tests in `tests/test_mcp_server.py` pass locally, covering startup/authentication, Host validation, and rate limiting. Its broader coverage gap remains open. The remaining gaps are measured, not guessed —
+see `COVERAGE_API.md`, including the correction that the API gap is **not** "mostly error
+branches" — measured, 64 of the then-missing 328 lines (19%) were inside an `except` handler.
 
 **The honest framing:** line coverage counts executed lines. It does not know
 which lines decide who is allowed to see what. Ten tests over an ownership check
@@ -240,13 +242,17 @@ See [`ROADMAP.md`](ROADMAP.md). Current order:
 4. **Frontend tests — 0 across 34 files.** Out of scope by the owner's decision
    (backend/LLMOps presentation). If that changes, this is the largest gap.
 
-## The numbers, as of this document
+## Historical close-out snapshot (not current test evidence)
 
-| | |
+These values are retained from an earlier audit note for chronology; current
+test accounting and collection-vs-pass limits are in
+[`RUNNING_TESTS.md`](RUNNING_TESTS.md).
+
+| Recorded field | Earlier note |
 |---|---|
-| Tests | **1267 passed, 6 skipped, 0 xfailed** |
-| `api.py` coverage | **74%** (was 46% when this audit started) |
-| Repo coverage (CI scope `--cov=.`) | **89%**, gate at **85** |
-| Test files | **70** |
-| Frontend tests | **0 across 34 `.tsx` files** (out of scope by decision) |
-| CI | **10 jobs**, all green; the 2 deploy jobs run and then skip every cluster step |
+| Full-suite result | 1,267 passed, 6 skipped, 0 xfailed |
+| `api.py` coverage | 74% in that report (46% at the stated starting point) |
+| Repository coverage (`--cov=.`) | 89% in that report; CI floor 85% |
+| Test files | 70 at that inventory snapshot |
+| Frontend files | 34 `.tsx`; no behavior-test conclusion is implied by this historical count |
+| CI | The note described 10 jobs and deploy steps that did not apply the cluster manifests; this is not a current workflow-run result |

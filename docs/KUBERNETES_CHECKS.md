@@ -1,35 +1,32 @@
-# Kubernetes checks (live cluster, 2026-10-26; audited 2026-11-13)
+# Kubernetes checks — recorded cluster snapshot and manifest review
 
-Checked on the running cluster (Docker Desktop, kind, 1 node, Kubernetes v1.36.1): what was
-wrong, what was fixed, and the proof. The commands are safe to rerun.
+This document combines source-reported cluster observations (including a
+2026-10-26 kind session), source-level tests, and this pass's static manifest
+inventory. No full test suite or live-cluster check was run for this
+2026-11-10 documentation pass. Later-dated claims, including the 2026-11-13
+review, remain source-reported and were not independently validated; nothing
+here describes a currently running cluster.
 
-**Status, stated up front.** The seven checks below were run against a live cluster on
-2026-10-26. On **2026-11-13** every claim that can be verified from the manifests alone was
-re-verified by parsing all 30 files (87 resources) — and **one claim in this document was
-wrong**. Check 8 is newer still (2026-11-13) and did not come from the cluster at all. See *"What the audit found"* at the end. The four checks that need a running
-cluster (`kubectl`) could not be re-executed here and are marked as such; they are not
-being re-asserted as freshly true.
+A fresh filesystem inventory for this documentation pass found **30 tracked
+`k8s/*.yaml` files** and **87 top-level `kind:` declarations**. This is a text
+count of resource declarations; it does not parse schemas, contact an API
+server, or establish deployed state. The
+cluster-dependent commands below require `kubectl` and a matching environment.
 
-| Document | Surface | Findings |
-|---|---|---|
-| [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) | the measuring stick | 19 |
-| [`AGENT_FINDINGS.md`](AGENT_FINDINGS.md) | the agents | 5 fixed, 4 open |
-| [`OBSERVABILITY_FINDINGS.md`](OBSERVABILITY_FINDINGS.md) | Prometheus / Grafana / Phoenix | 4 |
-| [`RAG_FINDINGS.md`](RAG_FINDINGS.md) | retrieval, ranking, the gate | 6 |
-| [`SECURITY_FINDINGS.md`](SECURITY_FINDINGS.md) | the browser boundary | 4 |
-| [`DARK_MODULES.md`](DARK_MODULES.md) | 11 modules, 2,928 lines | 23 dead names |
-| **this file** | **the cluster itself** | **8 checks** |
+The source document originally described seven checks; later it added check 8
+(startup without an LLM key) and check 9 (a CI dependency mismatch). Checks 8–9
+are not live-cluster observations. See the dated sections below and keep those
+evidence types separate.
 
-**The through-line here is different again.** The eval findings were guards attached one
-level too low; the agent findings were agents answering without the input they needed.
-Every item below is a case where **the cluster was working exactly as configured and the
-configuration was wrong** — a CronJob scheduled at an hour the machine is off, autoscalers
-with nothing to scale on, an image tag that moves. Nothing was broken. Nothing was right.
+**The through-line in the recorded checks:** a cluster can follow its manifests
+correctly while assumptions about scheduling, metrics, storage, or image identity
+are wrong. A successful manifest review does not prove runtime behavior.
 
-**The one worth reading first:** the nightly backup failed three nights running. It was not
-broken either. It was scheduled for 02:00 UTC, the PC is off at that hour, so Kubernetes ran
-the missed job at **boot** — where it started 13 seconds after Postgres and failed before
-Postgres accepted connections. The job was fine; the schedule and the boot order were not.
+**The backup example:** the original report says a nightly job failed three times
+because it ran at boot, 13 seconds after Postgres started and before it accepted
+connections. A later recorded probe scaled Postgres to zero and observed the job
+wait. These are descriptions of the reported cluster session, not freshly
+reproduced results.
 
 | Check | Before | After | Proof |
 |---|---|---|---|
@@ -109,7 +106,7 @@ kubectl -n llama-agent run np-test-in --rm -i --restart=Never --image=busybox:1.
 a new version. They are pinned to the digests that were running (Chroma server 1.0.0,
 Phoenix 19.4.0). To upgrade, change the digest on purpose and test.
 
-## 6. Containers don't run as root (v3.5.5)
+## 6. Application containers don't run as root (recorded v3.5.5 check)
 
 ```bash
 kubectl -n llama-agent exec deploy/llama-agent-api -- id                  # uid=1000(app)
@@ -118,9 +115,13 @@ kubectl -n llama-agent exec deploy/llama-agent-api -- touch /app/api.py   # Perm
 kubectl label --dry-run=server --overwrite ns llama-agent pod-security.kubernetes.io/enforce=restricted
 ```
 
-The dry run lists the pods the `restricted` level would reject: chromadb, phoenix, postgres,
-redis, grafana, loki, prometheus, node-exporter and promtail. The 4 app Deployments (api,
-mcp-server, web, frontend) are not in the list.
+The archived server-side dry run lists the pods the `restricted` level would
+reject and says the four then-present app Deployments (`api`, `mcp-server`,
+`web`, `frontend`) were not among them. The `web` Deployment was the legacy
+Streamlit service; it is absent from the current checked-in `k8s/` inventory.
+The current tree has three app Deployments (`api`, `mcp-server`, `frontend`),
+and all three manifests currently include a non-root security context. The
+four-Deployment dry-run result is historical, not a current admission result.
 
 ## 7. Upload 502 was an OOMKilled API pod (v3.5.5)
 
@@ -133,12 +134,14 @@ mcp-server, web, frontend) are not in the list.
 
 Memory per pod: `process_resident_memory_bytes{job="llama-agent-api"}` in Prometheus.
 
-## 8. The app could not start without a key (2026-11-13)
+## 8. The app could not start without a key (source-level investigation)
 
-Not found on the cluster. Found by trying to do what a stranger does: clone the
-repository and start it.
+This is an archived source-level finding, not a live-cluster observation. A
+2026-11-13 source note reports the following code and results; they are retained
+as historical source claims, not fresh checks.
 
-**What was wrong.** `llama_agent1.py` ended its key loading with
+**Pre-fix code quoted by the source note.** It shows `llama_agent1.py` ending
+its key loading with
 
 ```python
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
@@ -147,19 +150,20 @@ if not GROQ_API_KEY:
     raise SystemExit("GROQ_API_KEY not set. Add it to your environment or a .env file.")
 ```
 
-That is at **import time**, and `api.py`'s lifespan imports the module. So
-uvicorn imported the app, the import raised `SystemExit`, and the process died
-**before a socket was opened**. The consequence is not "chat is unavailable" —
-it is that nothing is available:
+The source note says this ran at **import time**, and that `api.py`'s lifespan
+imported the module. It reports that uvicorn then raised `SystemExit` and exited
+**before opening a socket**. The recorded consequence was not just unavailable
+chat, but no server endpoints:
 
 ```
 $ curl -s localhost:8000/health
 curl: (7) Failed to connect
 ```
 
-`/health`, `/docs`, `/openapi.json`: all of it. What the operator sees is a
-container that exits, and `docker compose up` reports three of them, because
-the API, the web UI and the MCP server all mount `groq_api_key`.
+The source note says `/health`, `/docs`, and `/openapi.json` were all unavailable;
+it reports three Compose containers exiting because API, web UI, and MCP mounted
+`groq_api_key`. Those are historical observations in that note, not a current
+Compose startup result.
 
 **Why it is the first thing a new clone hits.** The key lives in `secrets/`,
 which is gitignored, so a fresh clone has no `secrets/` at all. The README tells
@@ -176,21 +180,21 @@ False
 So "I created the secret file" and "there is no key" were the same state to the
 program, and both crashed it.
 
-**Why 828 tests did not catch it.** Every test that imports `api` sets
-`GROQ_API_KEY` first — CI exports `test_key_for_ci`, and the local suite does the
-same. The one configuration a new user actually has was the one configuration
-never exercised. It is the same shape as the rest of this project: the check and
-the thing being checked were configured to agree.
+**Why the source note says 828 tests did not catch it.** The note reports that
+tests importing `api` set `GROQ_API_KEY` first (CI used `test_key_for_ci` and the
+local suite did the same), leaving the empty-key startup path untested in that
+snapshot. The 828 count and this test-environment description have not been
+revalidated in this pass.
 
-**The fix.** Start anyway. The Groq client accepts an empty string (verified:
-`Groq(api_key="")` and `build_client("groq", "")` both construct), so nothing
-below the boot path needed a key to exist. `llama_agent1` now records
-`GROQ_API_KEY_CONFIGURED`, logs a warning, and returns; `api.py` gained
-`require_api_key()`, called by `/chat`, `/chat/stream` and `/documents/ask`, which
-raises **503** with a message naming the variable and the file. `/health` gained
-an `llm_key` field so a probe can tell *up and ready* from *up and unconfigured*.
+**The fix described in the source note.** It says startup was allowed without a
+key: the Groq client accepted an empty key, `llama_agent1` recorded
+`GROQ_API_KEY_CONFIGURED` and logged a warning, and `api.py` added
+`require_api_key()` to return **503** for `/chat`, `/chat/stream`, and
+`/documents/ask`. The note also says `/health` gained an `llm_key` field to
+separate *up and ready* from *up and unconfigured*. Those are historical
+implementation claims; no subprocess test was run for this documentation pass.
 
-**Proof**, with no key in the environment:
+**Reported before/after results**, with no key in the environment:
 
 | Request | Before | After |
 |---|---|---|
@@ -202,24 +206,22 @@ an `llm_key` field so a probe can tell *up and ready* from *up and unconfigured*
 | `POST /chat/stream` | connection refused | **503** |
 | `POST /documents/ask` | connection refused | **503** |
 
-`tests/test_boot_without_key.py` (5 tests) boots the app in a **subprocess with
-the key removed**, because the parent process has already imported the module
-and Python will not re-run a top-level block. Restoring the `SystemExit` fails
-**4 of the 5**; the fifth reads the flag and is unaffected by design.
+The source note names `tests/test_boot_without_key.py` (5 tests), which it says
+boot the app in a subprocess with the key removed; it reports that restoring the
+`SystemExit` made 4 tests fail.
 
-**The lesson, and it is the same one as every other check in this file:** the
-test suite was green and the deployment worked, because the person running both
-had already done the thing the new user has not. The gap was not in the code's
-behaviour — the code behaved exactly as written. It was between the documented
-first step and what the program accepted as a first step.
+**The lesson in that source note:** tests that initialize the application with a
+configured key do not establish that a fresh operator can start it without one.
 
 ---
 
-## What the audit found (2026-11-13)
+## Static inventory and manifest review (documentation pass)
 
-All 30 YAML files in `k8s/` were parsed (87 Kubernetes objects between them, counted by
-`kind:`; an earlier revision of this line said "31 manifests", which matched neither
-number) and every claim above that can be checked statically was checked. Result: **six of seven checks stand, one sentence did not.**
+This pass counted 30 YAML files in `k8s/` and 87 top-level `kind:` declarations.
+A fresh text inventory finds 12 top-level `Deployment` declarations and 15 `image:`
+references (including a CronJob and DaemonSets). These counts are not schema
+validation or live-cluster checks. A later source note reports 31 manifests
+and 89 resources; those figures are separate from this pass's text inventory.
 
 ### Verified against the manifests
 
@@ -230,77 +232,76 @@ number) and every claim above that can be checked statically was checked. Result
 | 3 | HPA on the mcp server | same file | ✅ `llama-agent-mcp-hpa`, min 1 / max 4, CPU 70% |
 | 4 | NetworkPolicy includes a default deny | `k8s/networkpolicy.yaml` | ✅ `default-deny-ingress` **and** `default-deny-egress`, both `podSelector: {}` |
 | 4 | Only specific pods accept ingress | same | ✅ `allow-from-ingress-nginx` scoped to 7 components |
-| 5 | Chroma and Phoenix pinned by digest | all 13 Deployments parsed | ✅ both `@sha256:`; the other 11 use **tags**, not digests (see below) |
-| 6 | The 4 app Deployments do not run as root | all 16 workloads parsed | ✅ api/web/mcp `1000`, frontend `1001` |
-| 6 | Grafana, Loki, Prometheus run as root | same | ✅ all three `container.securityContext.runAsUser: 0` |
+| 5 | Chroma and Phoenix pinned by digest | Current text inventory: 15 `image:` references across deployments, DaemonSets, and a CronJob | Two references (Chroma and Phoenix) use digests; the other 13 are tag-based. Tags may be mutable; no registry state was checked. |
+| 6 | Four app Deployments were non-root in the archived review | the historical audit; current `k8s/` tree has api, mcp-server, and frontend only | The old `web` entry was Streamlit and has since been removed; all three current app manifests set `runAsNonRoot: true` |
+| 6 | Grafana, Loki, Prometheus run as root | current manifest text | Their container security contexts set `runAsUser: 0`; no current cluster state is inferred |
 
-### A number the manifest pass disagrees with, in the flattering direction
+### The old four-app count included a removed service
 
-Check 6 says *"the 4 app Deployments (api, mcp-server, web, frontend) are not in the
-[restricted-violation] list"* — true, and it implies everything else fails. The parse says
-it is better than that: `metrics-server` runs as `1000` and `node-exporter` as `65534`, so
-**six** workloads are non-root, not four. Nine are unset (image default) or root.
+The earlier check described four app Deployments: `api`, `mcp-server`, `web`, and
+`frontend`. The `web` entry was the Streamlit service, removed from the current
+repository; the checked-in tree now contains three application Deployments. The
+current manifests set `runAsNonRoot: true` for those three and also for the
+metrics-server and node-exporter workloads. Other data/monitoring workloads have
+root or unspecified user settings. This is a source-text inventory only, not a
+Pod Security admission test against a live API server.
 
-That is a small correction in the project's favour, recorded because the paragraph that
-says "nine pods would be rejected" is doing work in the argument and should be right.
-
-### The sentence that was wrong
+### The sentence that exceeded the evidence
 
 `## Still open` used to say:
 
 > *"the backups are on the same disk as the database (losing the disk loses both)."*
 
-**That is false as a statement about storage layout, and it contradicted the manifest it
-was describing.** `k8s/postgres-backup-cronjob.yaml:157` says the opposite, in a comment
-written at the time:
+**The checked-in manifests do not establish which physical disk backs either PVC.** They
+declare separate claims, and `k8s/postgres-backup-cronjob.yaml:157` includes this design
+comment:
 
 > `# Separate from postgres-pvc so a disk failure on data volume doesn't also destroy backups.`
 
-Two PVCs, `postgres-pvc` (5Gi) and `postgres-backup-pvc` (10Gi), both `ReadWriteOnce`, both
-on the cluster default StorageClass.
+The checked-in manifests declare two separate claims: `postgres-pvc` (5Gi) and
+`postgres-backup-pvc` (10Gi), both `ReadWriteOnce`; the CronJob comment says the
+backup is separate from the data PVC. That establishes logical volume separation,
+not physical disks or failure domains. The repository has no `StorageClass`
+manifest, so the YAML alone cannot show where either claim's storage lives.
 
-**What is actually true**, and it is a narrower and worse-shaped thing:
+A later source note describes the lab as a one-node Docker Desktop cluster with
+local storage; the checked-in tree does not establish that topology or the resulting
+failure mode. **If** both claims were backed by storage on that same node,
+losing its disk could affect both; `ReadWriteOnce` also constrains attachment, but
+by itself does not prove a particular storage implementation. The safe conclusion
+from the checked-in tree is narrower: separate PVCs are declared, while current
+storage durability and failure domains are unknown.
 
-> There is one node. All seven PVCs are `ReadWriteOnce`, and with no StorageClass manifest
-> in this repo they bind to whatever the cluster default provides — on a single-node Docker
-> Desktop cluster that is local storage on that node. So a *volume* failure loses only the
-> backups or only the data, as designed. **Losing the node's disk loses both**, and
-> `ReadWriteOnce` means neither volume can move to another node anyway.
+### Cluster-dependent evidence
 
-The original sentence had the right conclusion (this is not durable) and the wrong reason
-(layout), and the wrong reason is the one a reader would check and find false. That is the
-same failure this project has spent six documents on: **a true worry attached to the wrong
-evidence.** Corrected above with the reason that holds.
+Backup outcome, HPA readings, cross-namespace NetworkPolicy behavior, and memory
+numbers require a running cluster. Treat the saved outputs above as historical
+reports, not current status; YAML text or file counts do not substitute for
+runtime checks.
 
-### What could not be re-verified
+## Still open in the checked-in configuration or evidence
 
-Checks 1 (result), 2, 3 (the `cpu: <unknown>` → `3%/70%` reading), 4 (cross-namespace
-blocked / in-namespace allowed) and 7 (the memory numbers) need a live cluster. **No
-`kubectl` is available in this environment**, so they are unchanged from 2026-10-26 and are
-not being re-asserted. The commands to reproduce them are in each section and are still
-accurate. Saying so is the point: re-reading a YAML file is not re-running a cluster.
-
-## Still open
-
-- Grafana, Loki and Prometheus set `runAsUser: 0`.
-- **One node, all `ReadWriteOnce`, no StorageClass in the repo** — losing the node's disk
-  loses data and backups together, and neither volume can move to another node. (Corrected
-  2026-11-13; this bullet used to give the wrong reason.)
-- Only the two app Deployments have an HPA. Postgres, Redis and Chroma are single-replica.
-- The other eleven images are pinned by **tag**, not digest (`v7`, `15-alpine`,
-  `7-alpine`, `10.4.0`, `2.9.6`, `v2.51.0`, `v0.9.0`, `v7.6.0`). A tag can be re-pushed;
-  only Chroma and Phoenix are digest-pinned. Worth knowing before claiming "pinned images."
-- cert-manager, External Secrets and OIDC are not installed in this cluster (the manifests
-  exist, but their `deploy.sh` flags default to off).
+- The Grafana, Loki, and Prometheus manifests set `runAsUser: 0`.
+- The repo contains no `StorageClass` manifest, and the database and backup PVCs request
+  `ReadWriteOnce`. The source note describes the earlier lab as a one-node cluster; a
+  current cluster's storage behavior is unknown.
+- The HPA manifests target the API and MCP Deployments. Postgres, Redis, and Chroma are
+  configured as single-replica services in the repository.
+- The fresh text inventory found 15 `image:` references: two digest-pinned (Chroma and
+  Phoenix) and 13 tag-based. A tag may move; no registry state was checked.
+- The deploy-script flags for cert-manager, External Secrets, OIDC, and NetworkPolicy
+  default off. Whether any are currently installed or enabled in a live environment is
+  unknown.
 
 ---
 
 ## Check 9 — the integration job did not install what the image installs
 
-*(Added 2026-11-13. This one is about the CI pipeline rather than the cluster, but it is
-the same defect: a green tick that never touched the artifact.)*
+*(This check concerns CI configuration, not a cluster. The checked-in workflow now installs
+`requirements.txt` in both test and integration jobs; the historical mismatch described
+below is not the current YAML. No current CI run result is asserted.)*
 
-`.github/workflows/main.yml` had two jobs installing dependencies two different ways.
+An earlier version of `.github/workflows/main.yml` installed dependencies two different ways.
 
 | Job | Installed | Could it verify the shipped image? |
 |---|---|---|
@@ -360,7 +361,10 @@ ok
 
 ### Why this is check 9 and not a footnote
 
-Checks 1–8 are about a cluster that was configured correctly and described incorrectly.
-This one is the inverse: a CI job that described itself as verifying the artifact and
-verified a different one. **A green check that does not test the thing it is named after
-is worse than a missing check**, because a missing check is visible in the list.
+Checks 1–8 preserve a mix of historical cluster reports and a later source-level
+startup investigation; they are not one kind of evidence. Check 9 is a separate
+CI-configuration finding: the historical integration job described itself as
+verifying the image while installing a different dependency set. The current
+workflow is not that YAML, and no current CI run is asserted here. **A green
+check that does not test the thing it is named after is worse than a missing
+check**, because a missing check is visible in the list.

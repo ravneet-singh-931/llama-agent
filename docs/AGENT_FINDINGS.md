@@ -1,11 +1,14 @@
 # Agent findings
 
-The eval part of this project produced **19 findings about the measuring stick**.
-This part is about the thing being measured: five agents, a critic, a team
-orchestrator, and the prompt rules they share.
+This is a retrospective about the system being measured: five agents, a critic,
+a team orchestrator, and the prompt rules they share. The companion evaluation
+index has 20 numbered findings (1–15, 17–21); older session summaries may use
+different counts. **Scope:** the 2026-11-10 documentation pass did not run the
+full suite or a provider-backed evaluation. Run outcomes are historical; later-
+dated source-note claims are not independently validated here.
 
-Same shape as [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md): symptom, cause, fix, and the
-number or test that proves it. Every row here was found by running the system.
+Like [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md), this file records symptoms, causes,
+fixes, and evidence from tests, controlled runs, and source/test audits.
 
 **The through-line is different from the eval part.** The eval findings were all
 "the guard was attached one level too low". Findings 1 to 5 are all **"the agent was
@@ -109,8 +112,11 @@ catch a hang *inside* one.
 each future gets `AGENT_STEP_TIMEOUT` (default 150 s, below the 180 s latency budget)
 and degrades to the same placeholder a failed step produces. v3.5.1.
 
-**Proof.** `test_team_step_deadline.py` — three hanging steps now return in **1.0 s**,
-not 3 s.
+**Recorded timing, later corrected in a source note.** The original wording said
+three hanging steps returned in 1.0 s rather than 3 s, but that 1.0 s was an
+assertion bound, not a measurement. A later source note reports 0.50 s fixed vs
+1.50 s buggy; that correction is dated after the 2026-11-10 snapshot and was not
+independently reproduced here. See [`EVAL_FINDINGS.md`](EVAL_FINDINGS.md) finding 11a.
 
 **The lesson.** This is the same bug as eval finding 11c (89 minutes of wall clock for
 17.3 seconds of work), in a different file. Both times a per-item timeout was used
@@ -268,23 +274,19 @@ contextual summaries, and the `hit@6` gate that could not see the reranker.
 > **Asking a question is not the same as measuring the answer, and an instrument can
 > pass its own test suite while being unable to tell right from wrong.**
 
-**The honest summary:** six findings, five fixed with tests, and #10 is a measurement
-that has now been run twice - 3 of 4 before the fix, 4 of 4 after. Four items remain
-*open* (#6–#9) — but #7 and #8 are prompt-rule work whose checks are already correct,
-and #9 is latent and unexercised. None of the four is a defect that can bite a user
-today; the one that matters is #6, `@team` latency, which is genuine engineering
-rather than a bug. Call
-them **known and reasoned**, not **unfinished**: what would make them unfinished is
-not having a reason.
+**The honest summary:** six findings, five fixed with tests, and #10 adds a
+four-case critic check. Four items remain *open* (#6–#9) — but #7 and #8 are
+prompt-rule work whose checks are already correct, and #9 is latent and
+unexercised. None of the four is a defect that can bite a user today; the one
+that matters is #6, `@team` latency, which is genuine engineering rather than a
+bug. Call them **known and reasoned**, not **unfinished**: what would make them
+unfinished is not having a reason.
 
 Two of the six are closed but not re-measured, and both are stated as such:
 `code-intervals` is no longer an open failure of the *agents* — it is a fixed gap in
-the *instrument*, with the score itself still to be re-measured on the next run. And
-#10 put the critic under a four-case test for the first time. It scored **3 of 4**,
-the one failure was a real hole in the non-stream `@team` path, and after the fix it
-scores **4 of 4**. That is still not a calibration: four answers, one per case, and
-a known blind spot (`_uncheckable` reads numbers, not facts) that is written down
-rather than left to be discovered.
+the *instrument*, with the score itself still to be re-measured on the next run. #10's
+four-case result and known blind spot are detailed below; it is a smoke test, not a
+calibration.
 
 ---
 
@@ -314,9 +316,10 @@ human-labelled sample, and `evals/recordings/` contains only a README.
 **Cause.** A model was removed before the check ran, so the check could only
 observe the request, never the answer. This is the same shape as finding 5 (the
 doctests that were parsed instead of run) and as F12/F13 in `EVAL_FINDINGS.md`
-(a failure counted as a pass). It is also why `DRIFT_FINDING.md:97` and
-`ROADMAP.md:237` can say the *judge* was never validated against human labels:
-the critic is the same kind of instrument, judging one answer at a time, and it
+(a failure counted as a pass). It is also why `DRIFT_FINDING.md:97` and the
+[roadmap's evaluation-limits section](ROADMAP.md#evaluation-and-recording-limits)
+state that the *judge* has not been validated against human labels: the critic is
+the same kind of instrument, judging one answer at a time, and it
 was in the same position — except the judge at least had a number attached.
 
 **Fix — a four-case set with a control, and one live run.** `evals/golden/critic_cases.jsonl`:
@@ -347,7 +350,7 @@ verifiable, and the critic is asked to judge facts it cannot see. The case
 records what the honest verdict should be, and is marked `refuse` precisely so
 that it fails if the critic says OK.
 
-**It failed.** Run 2026-12-10: **3 of 4**. The four verdicts were:
+**The source note records a 3-of-4 baseline, dated 2026-12-10.** The recorded verdicts were:
 
 | Case | Expected | The critic said |
 |---|---|---|
@@ -433,19 +436,21 @@ that failed before the change (`test_multitenancy` bm25, `test_provider_client`
 phoenix span), so the change introduced no regression across five agent classes.
 `scripts/check_critic.py` with no key exits 2 and says so rather than scoring 0/4.
 
-**Re-measured after the fix: 4 of 4.** Run on the author's machine, 2026-12-10.
-The only verdict that moved was `no-sources`, `ok` -> `refuse`; the other three
-were already correct and stayed correct, which is what a targeted fix should look
-like. The recording is committed as `evals/golden/critic_verdicts.json` and the
-replay test pins `4/4` so any further change to the critic shows up as a diff.
+**The source note also reports a later re-measurement: 4 of 4.** It dates the run
+to 2026-12-10 and says only `no-sources` moved from `ok` to `refuse`; this result
+was not independently checked in this pass. The generated verdict recording
+`evals/golden/critic_verdicts.json` is absent from this checkout, so no recorded
+fixture is available for replay. `tests/test_critic_golden.py` treats it as
+optional and skips the replay test when it is missing; this is distinct from the
+full model/tool recording bundle under `evals/recordings/`.
 
-**The limit of that 4/4, stated plainly.** `_uncheckable()` keys on a **numeric**
+**The limit of the reported 4/4, stated plainly.** `_uncheckable()` keys on a **numeric**
 claim, because that is what `grounding.extract_claims` returns. A false statement
 carrying no figures — *"Einstein invented the telephone"*, *"the Eiffel Tower is
 in Berlin"* — does not engage the rule, so with no sources the critic is still
 free to answer OK to it. Verified by direct call, and pinned by
 `test_the_no_source_rule_does_not_cover_a_false_claim_with_no_numbers` so it
-cannot be assumed away. **The 4/4 covers the case the rule was written for, not
+cannot be assumed away. **The reported 4/4 covers the case the rule was written for, not
 "the critic cannot be fooled."** Widening it means deciding what a non-numeric
 factual claim is, which is a different piece of work and is not attempted here.
 
@@ -563,7 +568,7 @@ that found it before `diagrams/` was deleted.
 | **F104** | `SESSION15_REFERENCE.md`  `run.py:1042–1055` | **`regression` is now gated on `not thin_coverage`, and that gate is the fix for a production failure.** Measured: a 90%→50% drop with identical answers returns `regression: False`. Without it, quota exhaustion produced red builds on unchanged code — twice (`43362383328`, `43151721574`). | - |
 | **F105** | `SESSION15_REFERENCE.md`  `run.py:730` + `81–88` | **The coverage guard needs two exceptions, and each one was learned from a failure.** A suite-wide 90% bar is unreachable whenever the deliberately-last category is lost (88.3% forever); a `massive` threshold at 70% stops the tail exception from excusing a real outage. A single threshold would have been wrong in both directions. | - |
 | **F109** | `SESSION15_REFERENCE.md`  `check_completed` vs `is_provider_failure` | **An empty answer and an outage answer are classified differently but both end up not-passed.** `check_completed` fails an empty string; `is_provider_failure` marks an outage as ungraded. Both reach `passed = passed and graded`, so the distinction only shows up in the report, not the score. | - |
-| **F119** | `SESSION17_REFERENCE.md`  `docs/ROADMAP.md:237` | **The judge has never been validated against human labels, and this is stated rather than hidden.** The only candidate validation (human scoring) was declined. Every number that depends on the judge inherits that weakness. | - |
+| **F119** | `SESSION17_REFERENCE.md`  [`docs/ROADMAP.md#evaluation-and-recording-limits`](ROADMAP.md#evaluation-and-recording-limits) | **The judge has not been validated against human labels.** No human-labeled set is present in the repository; every number that depends on the judge inherits that limitation. | - |
 | **F121** | `SESSION17_REFERENCE.md`  `run.py:566` + checks | **The judge can only subtract.** Measured both directions: judge 5.0 on a check-failing answer → `passed: False`; judge 2.0 on a check-passing answer → `passed: False`. An unvalidated grader is shippable **only because** its errors are one-directional and point down. | - |
 | **F126** | `SESSION17_REFERENCE.md`  `EVAL_FINDINGS.md` meta-lesson 1 | **The disagreement is the bug report, and it fired in both directions.** Five times the check was wrong (all the same error: grading shape not substance); once the judge was wrong (`news-markets`, a fabricated decimal). Auditing both directions found six of the eval's own bugs. | - |
 | **F127** | `SESSION18_REFERENCE.md`  `run.py:1010–1024` | **The coverage guard is the fix for two production red builds on unchanged code.** Quota exhaustion → ungraded counted not-passed → pass rate falls → `worse` → red. Measured: identical 75→55 drop returns `regression: False` when 9 cases never ran, `True` when all 20 did. Ran `43362383328` (35/60), `43151721574` (41/60). | - |

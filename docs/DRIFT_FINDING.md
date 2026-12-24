@@ -1,12 +1,14 @@
-# The drift
+# The drift — source-stated nightly trend
 
-**A nightly that was green thirteen nights in a row while the thing it measures
-got worse.**
+**Evidence boundary: documentation snapshot 2026-11-10.** A later source note
+reports a series for 2026-11-14 through 2026-11-26. This pass did not inspect its
+run artifacts, CI status, or collection scripts. Treat it as historical source
+text, not current quality or a fresh benchmark.
 
-Every number here comes from the `eval-today.json` artifacts of 13 scheduled
-nightly runs, 2026-11-14 to 2026-11-26, all 60 cases, collected with
-`scripts/collect_nightly_reports.sh` and tabulated with `scripts/nightly_trend.py`.
-Nothing in this document is inferred from a chart or quoted from another file.
+The source note describes thirteen scheduled nightlies as green while its
+recorded fabrication-flag rate increased. It attributes the figures to
+`eval-today.json` artifacts collected with `scripts/collect_nightly_reports.sh`
+and tabulated with `scripts/nightly_trend.py`.
 
 ---
 

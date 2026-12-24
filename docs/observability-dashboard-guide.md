@@ -2,9 +2,9 @@
 
 *Screenshot-by-screenshot interpretation · metrics, readings, and limits*
 
-> **12 unique screenshots.** The repeated attachment entry was included once. The original Word version is also available as [observability-dashboard-guide.docx](observability-dashboard-guide.docx).
+> **12 unique Grafana captures** are followed by two Phoenix trace examples. These are point-in-time artifacts, not a production baseline. Rolling rates and histogram percentiles depend on the selected window; `increase()`-based counts can be fractional estimates. Small samples are especially unstable. A citation “valid” result checks that a filename and chunk exist in retrieved excerpts—it is not proof of semantic support. The PaaS chat p90 panels are not the separate route-specific 30-day SLOs.
 >
-> **Reading rule:** These are point-in-time screenshots, not a production baseline. Rolling rates and histogram percentiles depend on the selected window; increase()-based counts can be fractional estimates. Small samples are especially unstable. A citation “valid” result checks that a filename and chunk exist in retrieved excerpts—it is not proof of semantic support. The PaaS chat p90 panels are not the separate route-specific 30-day SLOs.
+> **Canonical source:** this Markdown file. The redundant Word export was removed because it duplicated the 12 Grafana images, omitted the Phoenix section, and had no reproducible Markdown-to-DOCX generation path.
 
 Panel names, units, PromQL intent, and caveats were cross-checked against the repository dashboard and observability/SLO/RAG documentation.
 

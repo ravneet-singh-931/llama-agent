@@ -3,11 +3,15 @@
 **Scope:** the eval area only. Nothing outside `evals/`, `tests/test_*eval*` and
 `tests/test_team_step_deadline.py`.
 
-**Counts verified in-session:** 7 source files (**3,276 lines**), 7 test files
-(**2,897 lines, 218 tests**), 6 RAG corpus files, 1 dataset with 60 cases.
+**Historical inventory in the original study-plan session (not recounted in this
+documentation pass):** 7 source files (3,276 lines), 7 test files (2,897 lines,
+218 test functions), 6 RAG corpus files, and a dataset with 60 cases. These are
+file/function counts, not passing-test results; line totals and test counts can
+change. See [`RUNNING_TESTS.md`](RUNNING_TESTS.md) for the current test-result
+boundary and collection guidance.
 
-> An earlier draft of this map said "452 tests". That was double-counted. It is
-> **218**. `grep -c "^\s*def test_"` per file, summed.
+> The original map corrected an earlier double-count of "452 tests" to 218
+> test functions. That is a historical correction, not a current inventory.
 
 ---
 
@@ -27,7 +31,7 @@
 
 | Path | What |
 |---|---|
-| `evals/recordings/README.md` | The replay system — reproduce a run for zero tokens |
+| `evals/recordings/README.md` | Record/replay mechanism; no recording bundle is committed, so a fresh clone has nothing to replay |
 | `evals/rag/questions.jsonl` | 48 lines, but line 1-3 are `//` comments |
 | `evals/rag/corpus/*.txt` | 6 documents, 265 lines total — the retrieval test set |
 | `evals/rag/corpus_other_user/bluefin_memo.txt` | 7 lines — the cross-owner leak test |

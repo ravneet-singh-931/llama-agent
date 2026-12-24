@@ -1,7 +1,10 @@
 # Troubleshooting
 
-**Moved out of the README, 2026-12-13.** These are the four failures that cost real
-time in this repo. Nothing here is speculative — each one happened.
+**Evidence boundary: documentation snapshot 2026-11-10.** The source note says
+this material moved from the README on 2026-12-13, after this snapshot. The
+troubleshooting incidents are source-reported examples, not independently
+validated during this pass; use the checks below as diagnostic suggestions and
+confirm each against the current logs/configuration.
 
 ## App won't start
 
