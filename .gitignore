@@ -9,6 +9,8 @@ config/nginx/ssl/
 
 # Python
 __pycache__/
+.venv/
+venv/
 *.pyc
 *.pyo
 .pytest_cache/
@@ -57,3 +59,20 @@ evals/results/
 
 # Locally downloaded RAG reranker model (scripts/download_reranker.py)
 /models/
+
+# Local generated Archify inspection/review/candidate/finalization bundles; keep tracked workflow sources visible.
+/.archify/architecture-hosted-topology-20261110-120000/
+/.archify/chat-stream-20261110/inspection/
+/.archify/rag-overview-20261110/review/
+/.archify/rag-overview-20261110/story/
+/.archify/ragflow-20261110/inspection/
+/.archify/ragflow-20261110/validate-initial.json
+
+# Local-only generated story candidate and delivery/QA receipts.
+/docs/rag-flow-story.html
+/docs/rag-flow.delivery.json
+/frontend/public/architecture/chat-stream.browser-check.json
+/frontend/public/architecture/chat-stream.delivery.json
+/frontend/public/architecture/chat-stream.finalize-summary.json
+/frontend/public/architecture/chat-stream.finalize.json
+/frontend/public/architecture/hosted-topology.delivery.json

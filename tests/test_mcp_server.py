@@ -1,20 +1,15 @@
-"""Smoke tests for `mcp_agents_server.py` — a service that ships but had no tests.
+"""Offline regression tests for `mcp_agents_server.py`, a separate MCP service.
 
-This file is not "more coverage". It exists because of a specific gap: the MCP
-agent server is a **separate deployed process**. `docker-compose.yml` runs
+An earlier audit found no test coverage for this process. This suite now exercises
+the module import and seven-tool registry, task validation, timeout/error handling,
+startup token policy, Bearer enforcement for SSE and message routes, Host/DNS-
+rebinding protection, and HTTP rate limiting.
 
-    command: python mcp_agents_server.py --transport sse --port 8001 ...
+Compose runs the process as `mcp-server:8001`; the Kubernetes deployment manifests
+are reviewed separately and remain outside this test file's scope.
 
-and `k8s/mcp-server.yaml` runs it as its own Deployment with its own image tag.
-It had **0% test coverage** — nothing in the suite imported it, so nothing would
-have noticed if it stopped importing, lost a tool, or lost its host check.
-
-The k8s manifests themselves are reviewed separately and are out of scope here.
-This is about the Python process those manifests run.
-
-The tests stay offline: they assert the seven registered tools, the existing
-Host/DNS-rebinding allowlist, startup token policy, Bearer enforcement on both
-SSE routes, and HTTP rate limiting. They do not call an LLM or start a server.
+The tests use fakes, subprocesses, and Starlette's in-process TestClient. They do
+not call an LLM or depend on an externally hosted MCP service.
 """
 
 import os

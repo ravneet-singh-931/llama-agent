@@ -39,8 +39,11 @@ jobs:
           mkdir -p _site
           cp frontend/public/architecture/hosted-topology.html _site/diagram.html
           cp frontend/public/architecture/chat-stream.html _site/chat-stream.html
+          # These are distinct artifacts and distinct public routes; the hyphen matters.
           cp frontend/public/architecture/ragflow.html _site/ragflow.html
           cp docs/rag-flow.html _site/rag-flow.html
+          test -f _site/ragflow.html
+          test -f _site/rag-flow.html
           mkdir -p _site/ragflow _site/screenshots
           cp -R frontend/public/architecture/ragflow/panels _site/ragflow/panels
           cp docs/screenshots/architecture-rag.png _site/screenshots/architecture-rag.png
