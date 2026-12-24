@@ -18,6 +18,7 @@ SSE routes, and HTTP rate limiting. They do not call an LLM or start a server.
 """
 
 import os
+import subprocess  # nosec B404 - used only with fixed Python argv in CLI tests below
 import sys
 
 import pytest
@@ -205,8 +206,6 @@ def test_sse_startup_requires_a_token_and_enforces_production_strength(server):
 
 
 def test_production_sse_cli_fails_closed_without_a_token(server):
-    import subprocess
-
     env = os.environ.copy()
     env["ENVIRONMENT"] = "production"
     env["PYTHON_DOTENV_DISABLED"] = "1"
@@ -227,8 +226,6 @@ def test_production_sse_cli_fails_closed_without_a_token(server):
 
 
 def test_sse_app_fails_closed_if_imported_without_a_token(server):
-    import subprocess
-
     env = os.environ.copy()
     env["PYTHON_DOTENV_DISABLED"] = "1"
     env.pop("MCP_AUTH_TOKEN", None)
